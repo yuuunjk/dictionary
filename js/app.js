@@ -54,6 +54,8 @@
   /* ---------- 저장소 ---------- */
   var KEY_RECENT = "luka-dict-recent-v1";
   var KEY_BOOK = "luka-dict-book-v1";
+  /* 🔄 새로고침해도 보던 화면 그대로 — 마지막에 보던 탭·화면(홈·검색 결과·단어장)과 검색어를 남긴다 */
+  var KEY_VIEW = "luka-dict-view-v1";
 
   function readStore(key, fallback) {
     try {
@@ -73,6 +75,8 @@
   var book = readStore(KEY_BOOK, []);
   if (!Array.isArray(recent)) recent = [];
   if (!Array.isArray(book)) book = [];
+  /* 시작할 때 읽어 둔다 — init 에서 탭을 그리며 덮어쓰기 전의 값이어야 되살릴 수 있다 */
+  var startView = readStore(KEY_VIEW, null);
 
   /* ---------- 인덱스 ---------- */
   var enByWord = Object.create(null);
@@ -163,6 +167,16 @@
   };
 
   var liveCache = Object.create(null);
+
+  /* ---------- 보던 화면 기억 ---------- */
+  function saveView() {
+    writeStore(KEY_VIEW, {
+      tab: state.tab,
+      view: state.view,
+      query: state.query,
+      dailyOpen: state.dailyOpen
+    });
+  }
 
   /* ---------- 유틸 ---------- */
   function escapeHtml(str) {
@@ -859,6 +873,7 @@
     el.input.value = q;
     el.clear.hidden = false;
     el.resultQuery.textContent = "‘" + q + "’";
+    saveView();
 
     var seq = ++state.seq;
     var tab = state.tab;
@@ -1054,6 +1069,7 @@
       '<button class="daily-close" type="button" data-daily-close="1">접기</button></div>';
     el.dailyDetail.hidden = false;
     state.dailyOpen = word;
+    saveView();
     $$("[data-daily]", el.dailyGrid).forEach(function (b) {
       b.setAttribute("aria-expanded", b.getAttribute("data-daily") === word ? "true" : "false");
       b.classList.toggle("is-open", b.getAttribute("data-daily") === word);
@@ -1062,6 +1078,7 @@
 
   function closeDaily() {
     state.dailyOpen = "";
+    saveView();
     if (!el.dailyDetail) return;
     el.dailyDetail.hidden = true;
     el.dailyDetail.innerHTML = "";
@@ -1184,6 +1201,7 @@
       b.classList.toggle("is-active", on);
       b.setAttribute("aria-current", on ? "true" : "false");
     });
+    saveView();
   }
 
   function showHome() {
@@ -1192,6 +1210,7 @@
     el.resultView.hidden = true;
     el.bookView.hidden = true;
     renderHome();
+    saveView();
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -1208,6 +1227,7 @@
     el.resultView.hidden = true;
     el.bookView.hidden = false;
     renderBook();
+    saveView();
     window.scrollTo({ top: 0, behavior: "auto" });
   }
 
@@ -1413,6 +1433,31 @@
   }
 
   /* ---------- 시작 ---------- */
+  /* 마지막에 보던 화면으로 되돌린다. 값이 이상하거나 없으면 홈으로 안전하게 돌아간다. */
+  function restoreView() {
+    var v = startView;
+    if (!v || typeof v !== "object") return;
+    var tab = ["all", "ko", "en", "hanja", "book"].indexOf(v.tab) !== -1 ? v.tab : "all";
+    if (v.view === "result" && tab !== "book" && v.query) {
+      setTab(tab);
+      runSearch(String(v.query), { remember: false });
+      return;
+    }
+    if (v.view === "book") {
+      setTab("book");
+      showBook();
+      return;
+    }
+    setTab(tab === "book" ? "all" : tab);
+    var word = v.dailyOpen ? String(v.dailyOpen) : "";
+    if (word) {
+      var inToday = $$("[data-daily]", el.dailyGrid).some(function (b) {
+        return b.getAttribute("data-daily") === word;
+      });
+      if (inToday) openDaily(word);
+    }
+  }
+
   function init() {
     setTab("all");
     renderHome();
@@ -1420,6 +1465,7 @@
     if (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) {
       document.body.classList.add("standalone");
     }
+    restoreView();
   }
 
   init();
