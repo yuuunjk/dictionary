@@ -7,7 +7,6 @@
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "orientation": "any",
   "background_color": "#F5F7FB",
   "theme_color": "#3A5BF5",
   "categories": ["education", "books", "reference"],
