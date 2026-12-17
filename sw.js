@@ -1,7 +1,8 @@
 /* 낱말상자 — 오프라인 캐시 서비스 워커
    앱 화면·내장 데이터·글꼴·아이콘만 기기에 저장합니다.
    검색 기록과 단어장은 서비스 워커를 거치지 않고 브라우저 localStorage에만 남습니다. */
-const CACHE = 'luka-dict-v16';
+/* v17 — 🏠 2026-12-18 — 보던 탭·화면 기억(localStorage)을 sessionStorage 로 옮겨, 앱을 끝까지 닫았다 새로 열면 기본 홈 화면부터 연다 (같은 창 새로고침은 그대로). 화면 버전 그대로, 캐시만 올림 */
+const CACHE = 'luka-dict-v17';
 const ASSETS = [
   './',
   './index.html',

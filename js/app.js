@@ -70,13 +70,29 @@
   function writeStore(key, value) {
     try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
   }
+  /* 2026-12-18 — 보던 화면(KEY_VIEW)만 sessionStorage 에 둔다. 같은 창에서 새로고침하면 그대로지만,
+     앱을 끝까지 닫았다 새로 열면 비어 있어 늘 첫 화면(전체 낱말)부터 열린다.
+     최근 찾은 낱말·단어장은 그대로 localStorage 다. */
+  function readSession(key, fallback) {
+    try {
+      var raw = sessionStorage.getItem(key);
+      if (!raw) return fallback;
+      var val = JSON.parse(raw);
+      return val == null ? fallback : val;
+    } catch (e) {
+      return fallback;
+    }
+  }
+  function writeSession(key, value) {
+    try { sessionStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+  }
 
   var recent = readStore(KEY_RECENT, []);
   var book = readStore(KEY_BOOK, []);
   if (!Array.isArray(recent)) recent = [];
   if (!Array.isArray(book)) book = [];
   /* 시작할 때 읽어 둔다 — init 에서 탭을 그리며 덮어쓰기 전의 값이어야 되살릴 수 있다 */
-  var startView = readStore(KEY_VIEW, null);
+  var startView = readSession(KEY_VIEW, null);
 
   /* ---------- 인덱스 ---------- */
   var enByWord = Object.create(null);
@@ -170,7 +186,7 @@
 
   /* ---------- 보던 화면 기억 ---------- */
   function saveView() {
-    writeStore(KEY_VIEW, {
+    writeSession(KEY_VIEW, {
       tab: state.tab,
       view: state.view,
       query: state.query,
