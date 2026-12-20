@@ -663,7 +663,8 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round
 .example .ex-en { font-size: 15.5px; font-weight: 550; color: var(--ink); line-height: 1.55; }
 .example .ex-ko { font-size: 14px; color: var(--ink-3); font-weight: 500; margin-top: 1px; }
 
-.tag-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 2px; }
+.tag-row { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-top: 2px; }
+.tag-group { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .tag {
   font-size: 13px; font-weight: 650;
   padding: 4px 10px;
@@ -675,6 +676,36 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round
 .tag.syn { background: #eef7f1; border-color: #d6ecdf; color: #25734a; }
 .tag.ant { background: #fdf0f2; border-color: #f6d9df; color: #b03a52; }
 .tag-label { font-size: 12px; font-weight: 800; color: var(--ink-3); margin-right: 2px; }
+button.tag { cursor: pointer; font-family: inherit; letter-spacing: inherit; line-height: 1.45; transition: background .14s, border-color .14s, transform .1s; }
+button.tag:hover { transform: translateY(-1px); }
+button.tag.syn:hover { background: #e3f2e9; border-color: #bfe0cd; }
+button.tag.ant:hover { background: #fbe6ea; border-color: #efc4cd; }
+button.tag:active { transform: scale(.96); }
+
+/* 발음 듣기 버튼 · 발음 표기 */
+.speak-pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 32px; padding: 0 12px 0 9px;
+  border: 1px solid var(--line); border-radius: 999px;
+  background: var(--surface-2); color: var(--ink-2);
+  font-size: 12.5px; font-weight: 750; letter-spacing: 0; line-height: 1;
+  transition: color .14s, border-color .14s, background .14s, transform .1s;
+}
+.speak-pill svg { width: 16px; height: 16px; flex: none; }
+.speak-pill:hover { background: #eef2fa; border-color: var(--line-strong); color: var(--ink); }
+.speak-pill:active { transform: scale(.97); }
+.speak-pill.is-on { color: var(--en); border-color: #c6d8fa; background: var(--en-soft); }
+.speak-pill.ko-speak.is-on { color: var(--ko); border-color: #f3c7b9; background: var(--ko-soft); }
+.pron-wrap { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.pron { font-size: 15.5px; font-weight: 650; color: var(--ink-2); letter-spacing: 0; }
+.phonetic .speak-pill { margin-left: 2px; }
+
+/* 영영 뜻 품사 배지 */
+.def-pos {
+  display: inline-block; margin-right: 6px; padding: 1px 7px;
+  border-radius: 6px; background: #eef2f8; border: 1px solid #e3e9f2; color: var(--ink-2);
+  font-size: 11.5px; font-weight: 800; letter-spacing: 0; vertical-align: 1px; white-space: nowrap;
+}
 
 /* Hanja entry */
 .hanja-entry {
@@ -777,6 +808,17 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round
 }
 .wiki-body b { color: var(--ink); font-weight: 750; }
 .wiki-note { font-size: 12.5px; color: var(--ink-3); margin-top: 8px; font-weight: 550; }
+.wiki-structured { display: grid; gap: 12px; }
+.wiki-pos + .wiki-pos { padding-top: 12px; border-top: 1px solid var(--line); }
+.wiki-pos-head { margin-bottom: 6px; }
+.wiki-senses { display: grid; gap: 10px; }
+.wiki-sense { display: grid; gap: 5px; }
+.wiki-def { font-size: 15px; line-height: 1.6; color: var(--ink); font-weight: 550; }
+.wiki-exs {
+  margin: 0; padding: 0 0 0 10px; list-style: none;
+  display: grid; gap: 4px; border-left: 3px solid var(--line);
+}
+.wiki-exs li { font-size: 14px; line-height: 1.55; color: var(--ink-3); font-weight: 500; }
 
 .live-status {
   display: flex; align-items: center; gap: 9px;
@@ -1044,6 +1086,11 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round
   .sense-pos { font-size: 11.5px; padding: 2px 6px; }
   .sense-means { font-size: 17px; }
   .def-list li { font-size: 15px; }
+  .speak-pill { height: 30px; padding: 0 10px 0 8px; font-size: 12px; }
+  .pron { font-size: 14.5px; }
+  .def-pos { font-size: 11px; padding: 1px 6px; }
+  .wiki-def { font-size: 14.5px; }
+  .wiki-exs li { font-size: 13.5px; }
 
   .daily-card { gap: 3px; }
   .daily-word { font-size: 20px; }

@@ -395,31 +395,96 @@
     });
   }
 
+  var EN_POS_KO = {
+    noun: "명사", verb: "동사", adjective: "형용사", adverb: "부사",
+    pronoun: "대명사", preposition: "전치사", conjunction: "접속사",
+    interjection: "감탄사", exclamation: "감탄사", determiner: "관형사",
+    article: "관사", numeral: "수사", number: "수사", particle: "조사",
+    auxiliary: "조동사", "proper noun": "고유 명사"
+  };
+
+  function pushUnique(list, seen, item) {
+    var v = String(item == null ? "" : item).trim();
+    if (!v) return;
+    var key = v.toLowerCase();
+    if (seen[key]) return;
+    seen[key] = true;
+    list.push(v);
+  }
+
+  function normalizeAudioUrl(url) {
+    var u = String(url || "").trim();
+    if (!u) return "";
+    if (u.indexOf("//") === 0) u = "https:" + u;
+    return u;
+  }
+
+  /* Free Dictionary API 응답을 카드에서 쓰기 좋게 정리한다.
+     - 품사별 전체 뜻(defs: pos 포함)
+     - 예문(examples)
+     - 발음기호(phonetic) · 발음 오디오(audio, 미국식 우선)
+     - 유의어/반의어(syn/ant: meanings 와 definitions 양쪽에서 중복 없이) */
   function parseDictionaryApi(data) {
     if (!Array.isArray(data) || !data.length) return null;
-    var first = data[0] || {};
-    var phonetics = [];
-    (data || []).forEach(function (d) {
-      (d.phonetics || []).forEach(function (p) { if (p.text) phonetics.push(p.text); });
-      if (d.phonetic) phonetics.push(d.phonetic);
-    });
-    var phonetic = (phonetics.length ? phonetics[0] : "") || "";
+    var headWord = "";
+    var phonetic = "";
     var audio = "";
     (data || []).forEach(function (d) {
-      (d.phonetics || []).forEach(function (p) { if (!audio && p.audio) audio = p.audio; });
+      if (!headWord && d.word) headWord = d.word;
+      (d.phonetics || []).forEach(function (p) {
+        var a = normalizeAudioUrl(p.audio);
+        if (a && (!audio || /(?:^|[-_])us(?:[-_.]|$)/i.test(a))) audio = a;
+        if (!phonetic && p.text) phonetic = p.text;
+      });
+      if (!phonetic && d.phonetic) phonetic = d.phonetic;
     });
+    var self = squash(headWord);
 
     var defs = [];
+    var defSeen = Object.create(null);
     var examples = [];
+    var exSeen = Object.create(null);
+    var syn = [], synSeen = Object.create(null);
+    var ant = [], antSeen = Object.create(null);
+    function addRel(list, seen, w) {
+      var v = String(w || "").trim();
+      if (!v || v.length > 48) return;
+      if (squash(v) === self) return;
+      pushUnique(list, seen, v);
+    }
+
     (data || []).forEach(function (d) {
       (d.meanings || []).forEach(function (m) {
-        (m.definitions || []).forEach(function (def) {
-          if (def.definition) defs.push({ pos: m.partOfSpeech || "", text: def.definition });
-          if (def.example && examples.length < 3) examples.push({ en: def.example, ko: "" });
+        var pos = m.partOfSpeech || "";
+        (m.synonyms || []).forEach(function (s) { addRel(syn, synSeen, s); });
+        (m.antonyms || []).forEach(function (s) { addRel(ant, antSeen, s); });
+        (m.definitions || []).forEach(function (df) {
+          if (df.definition) {
+            var key = squash(df.definition).slice(0, 60);
+            if (!defSeen[key]) {
+              defSeen[key] = true;
+              defs.push({ pos: pos, text: df.definition });
+            }
+          }
+          if (df.example) {
+            var ek = squash(df.example).slice(0, 60);
+            if (!exSeen[ek]) {
+              exSeen[ek] = true;
+              examples.push({ en: df.example, ko: "" });
+            }
+          }
+          (df.synonyms || []).forEach(function (s) { addRel(syn, synSeen, s); });
+          (df.antonyms || []).forEach(function (s) { addRel(ant, antSeen, s); });
         });
       });
     });
-    return { word: first.word || "", phonetic: phonetic, audio: audio, defs: defs.slice(0, 4), examples: examples };
+
+    if (!defs.length && !syn.length && !ant.length) return null;
+    return {
+      word: headWord, phonetic: phonetic, audio: audio,
+      defs: defs, examples: examples,
+      syn: syn.slice(0, 12), ant: ant.slice(0, 10)
+    };
   }
 
   function fetchEnglishLive(word) {
@@ -435,26 +500,230 @@
       liveCache[key] = parsed;
       return parsed;
     }).catch(function () {
-      // 대체: Datamuse 영영 뜻
-      return fetchWithTimeout("https://api.datamuse.com/words?sp=" + encodeURIComponent(word) + "&md=d&max=1", 7000)
-        .then(function (r) { return r.ok ? r.json() : []; })
-        .then(function (list) {
-          var item = (list || []).filter(function (x) { return x.word && x.word.toLowerCase() === word.toLowerCase(); })[0];
-          if (!item || !item.defs || !item.defs.length) return null;
-          var posMap = { n: "noun", v: "verb", adj: "adjective", adv: "adverb", u: "" };
-          var defs = item.defs.map(function (d) {
+      // 대체: Datamuse 영영 뜻 + 유의어/반의어
+      var base = "https://api.datamuse.com/words?";
+      var main = fetchWithTimeout(base + "sp=" + encodeURIComponent(word) + "&md=d&max=1", 7000)
+        .then(function (r) { return r.ok ? r.json() : []; }).catch(function () { return []; });
+      var synReq = fetchWithTimeout(base + "rel_syn=" + encodeURIComponent(word) + "&max=8", 7000)
+        .then(function (r) { return r.ok ? r.json() : []; }).catch(function () { return []; });
+      var antReq = fetchWithTimeout(base + "rel_ant=" + encodeURIComponent(word) + "&max=8", 7000)
+        .then(function (r) { return r.ok ? r.json() : []; }).catch(function () { return []; });
+      return Promise.all([main, synReq, antReq]).then(function (out) {
+        var list = out[0], synList = out[1], antList = out[2];
+        var item = (list || []).filter(function (x) { return x.word && x.word.toLowerCase() === word.toLowerCase(); })[0];
+        var posMap = { n: "noun", v: "verb", adj: "adjective", adv: "adverb", u: "" };
+        var defs = [];
+        if (item && item.defs) {
+          item.defs.forEach(function (d) {
             var parts = d.split("\t");
-            if (parts.length > 1) return { pos: posMap[parts[0]] || "", text: parts[1] };
-            return { pos: "", text: d };
+            if (parts.length > 1) defs.push({ pos: posMap[parts[0]] || "", text: parts[1] });
+            else defs.push({ pos: "", text: d });
           });
-          var parsed = { word: item.word, phonetic: "", audio: "", defs: defs, examples: [], fallback: true };
-          liveCache[key] = parsed;
-          return parsed;
-        }).catch(function () { return null; });
+        }
+        var syn = (synList || []).map(function (x) { return x.word; }).filter(Boolean).slice(0, 10);
+        var ant = (antList || []).map(function (x) { return x.word; }).filter(Boolean).slice(0, 8);
+        if (!defs.length && !syn.length && !ant.length) return null;
+        var parsed = {
+          word: (item && item.word) || word, phonetic: "", audio: "",
+          defs: defs, examples: [], syn: syn, ant: ant, fallback: true
+        };
+        liveCache[key] = parsed;
+        return parsed;
+      }).catch(function () { return null; });
     });
   }
 
   /* ---------- 실시간: 국어 위키낱말사전 ---------- */
+  /* extracts(평문)에서 발음·품사별 뜻·예문·유의어·반의어를 구조화해 뽑는다.
+     추출문에는 번호(1., 1-2.), (비유) 같은 꼬리표, 목록 머리말(==== 관련 어휘 ====)이
+     섞여 있어 낱말·어간이 문장에 들어 있는 줄을 예문으로 보고 나머지는 뜻으로 본다. */
+  var KO_POS_RE = /^(명사|대명사|수사|동사|형용사|관형사|부사|감탄사|접사|접미사|접두사|어미|조사|의존 명사|조동사|보조 동사|보조 형용사)(\s*\d+)?$/;
+  var WIKI_META_RE = /^(어원|활용|문형|속담|관용구|참고|동사|형용사|명사|부사|대명사|파생어|파생어 목록|합성어|합성어 목록|번역|준말|본말|복수표준어|방언|옛말|높임말|낮춤말|여린말|센말|높인말|관련 어휘|관련어|동음이의|이음동의어)\s*:/;
+
+  function splitWikiWords(str) {
+    return String(str || "").replace(/\([^)]*\)/g, "")
+      .split(/[,、·;\/]/)
+      .map(function (s) { return s.replace(/^[\s\-–—]+|\s+$/g, "").replace(/\s{2,}/g, " "); })
+      .filter(function (s) { return s && s.length <= 24; });
+  }
+
+  function stripFinalConsonant(syllable) {
+    if (!syllable) return "";
+    var code = syllable.charCodeAt(0);
+    if (code < 0xac00 || code > 0xd7a3) return syllable;
+    var idx = code - 0xac00;
+    var jong = idx % 28;
+    if (!jong) return syllable;
+    return String.fromCharCode(code - jong);
+  }
+
+  /* 예문에 낱말이 활용형(아름다웠다, 쉬워서 …)으로 나오는 것도 잡기 위한 꼬리표 */
+  function wikiMarkers(word) {
+    var w = String(word || "").trim();
+    var out = [w];
+    if (/다$/.test(w) && w.length >= 2) {
+      var stem = w.slice(0, -1);
+      out.push(stem);
+      if (stem.length >= 2) {
+        out.push(stem.slice(0, 2));
+        // 어렵다 → 어려, 아름답다 → 아름다
+        var relaxed = stem.slice(0, -1) + stripFinalConsonant(stem.slice(-1));
+        out.push(relaxed);
+        // 예쁘다 → 예쁜, 설레다 → 설렌 (어간 끝에 ㄴ 받침)
+        var sCode = stem.charCodeAt(stem.length - 1);
+        if (sCode >= 0xac00 && sCode <= 0xd7a3 && (sCode - 0xac00) % 28 === 0) {
+          out.push(stem.slice(0, -1) + String.fromCharCode(sCode + 4));
+        }
+      } else {
+        // 쉽다 → 쉬 (받침 ㅂ 이 떨어지는 활용), 크다 → 커 (ㅡ 모음이 떨어지는 활용)
+        var lastIdx = stem.charCodeAt(stem.length - 1) - 0xac00;
+        if (lastIdx >= 0) {
+          var jong = lastIdx % 28;
+          if (jong === 17) out.push(stripFinalConsonant(stem));
+          else if (jong === 0 && Math.floor(lastIdx / 28) % 21 === 18) {
+            var cho = Math.floor(lastIdx / 588);
+            out.push(String.fromCharCode(0xac00 + (cho * 21 + 4) * 28));
+          }
+          if (jong === 0) out.push(String.fromCharCode(stem.charCodeAt(0) + 4));
+        }
+      }
+    }
+    return out.filter(function (m, i) { return m && m.length >= 1 && out.indexOf(m) === i; });
+  }
+
+  function parseWikiExtract(text, word) {
+    var lines = String(text || "").split("\n").map(function (l) { return l.trim(); });
+    var res = { title: word, pron: "", ipa: "", posList: [], syn: [], ant: [] };
+    var synSeen = Object.create(null), antSeen = Object.create(null), defSeen = Object.create(null);
+    var started = false, curPos = null, curSense = null, inRelated = "", skipSub = false;
+    var markers = wikiMarkers(word);
+    var selfKey = squash(word);
+
+    function addRelated(kind, str) {
+      var list = kind === "ant" ? res.ant : res.syn;
+      var seen = kind === "ant" ? antSeen : synSeen;
+      splitWikiWords(str).forEach(function (w) {
+        if (squash(w) === selfKey) return;
+        pushUnique(list, seen, w);
+      });
+    }
+    function getPos(name) {
+      for (var i = 0; i < res.posList.length; i++) if (res.posList[i].pos === name) return res.posList[i];
+      var g = { pos: name, senses: [] };
+      res.posList.push(g);
+      return g;
+    }
+    function looksLikeExample(line) {
+      if (/\(따옴◄/.test(line)) return true;
+      if (/\?$/.test(line) || /？$/.test(line)) return true;
+      // 어간 꼬리표는 동사·형용사에서만 (명사 ‘바다’의 ‘바’ 같은 오탐 방지)
+      var list = curPos && /(동사|형용사)$/.test(curPos.pos) ? markers : [word];
+      for (var i = 0; i < list.length; i++) {
+        if (list[i] && line.indexOf(list[i]) !== -1) return true;
+      }
+      return false;
+    }
+
+    lines.forEach(function (line) {
+      if (!line) return;
+      var hm = line.match(/^(={2,6})\s*([^=]+?)\s*\1$/);
+      if (hm) {
+        var level = hm[1].length;
+        var head = hm[2].replace(/\s+/g, " ").trim();
+        if (level === 2) {
+          started = head === "한국어";
+          curPos = null; curSense = null; inRelated = ""; skipSub = false;
+          return;
+        }
+        if (!started) return;
+        if (level === 3) {
+          inRelated = ""; curSense = null;
+          if (KO_POS_RE.test(head)) {
+            curPos = getPos(head.replace(/\s*\d+$/, ""));
+            skipSub = false;
+          } else {
+            curPos = null;
+            skipSub = true;
+          }
+          return;
+        }
+        // ==== ... ==== 이하
+        var clean = head.replace(/\s*\d+$/, "");
+        if (KO_POS_RE.test(head)) {
+          // 같은 품사 안의 뜻 묶음 (명사 1, 명사 2 …)
+          inRelated = ""; skipSub = false; curSense = null;
+          if (!curPos) curPos = getPos(clean);
+          return;
+        }
+        if (/^(유의어|동의어|비슷한말|비슷한 말)$/.test(clean)) { inRelated = "syn"; skipSub = false; curSense = null; return; }
+        if (/^(반의어|반댓말)$/.test(clean)) { inRelated = "ant"; skipSub = false; curSense = null; return; }
+        if (/^(관련 어휘|관련어|참고)$/.test(clean)) { inRelated = ""; skipSub = false; curSense = null; return; }
+        // 관용구·속담·합성어·파생어·번역·관련 표현 등은 뜻/예문이 아님
+        inRelated = ""; skipSub = true; curSense = null;
+        return;
+      }
+      if (!started) return;
+
+      // 발음 · IPA (한 줄에 함께 붙어 나오기도 함: "IPA(표기): [...]발음: [...]")
+      var im = line.match(/IPA\s*\(표기\)\s*:\s*\[([^\]]+)\]/);
+      var pm = line.match(/발음\s*:\s*\[([^\]]+)\]/);
+      if (im || pm) {
+        if (im && !res.ipa) res.ipa = "[" + im[1].trim() + "]";
+        if (pm && !res.pron) res.pron = "[" + pm[1].trim() + "]";
+        return;
+      }
+      if (/^\(표준어|^표준어 규정|^IPA/.test(line)) return;
+
+      // 관련 어휘 절 (유의어·반의어)
+      if (inRelated === "syn" || inRelated === "ant") {
+        var rm = line.match(/^(유의어|동의어|비슷한말|비슷한 말|반의어|반댓말)\s*:\s*(.+)$/);
+        if (rm) addRelated(/^반/.test(rm[1]) ? "ant" : "syn", rm[2]);
+        else addRelated(inRelated, line);
+        return;
+      }
+
+      // 본문 줄에 바로 붙은 유의어·반의어
+      var sm = line.match(/^(유의어|동의어|비슷한말|비슷한 말)\s*:\s*(.+)$/);
+      if (sm) { addRelated("syn", sm[2]); return; }
+      var am = line.match(/^(반의어|반댓말)\s*:\s*(.+)$/);
+      if (am) { addRelated("ant", am[2]); return; }
+
+      if (WIKI_META_RE.test(line)) return;
+      if (/목록\s*:?$/.test(line)) return;
+      if (skipSub || !curPos) return;
+      // 표제어 + 로마자 표기 줄: "예쁘다 (yeppeuda) (연결형 예쁘니)"
+      if (line.indexOf(word) === 0 && /^\S+\s*\([A-Za-z]/.test(line)) return;
+
+      var isDef = false;
+      var body = line;
+      var nm = body.match(/^(\d+(?:-\d+)?)\.\s*(.+)$/);
+      if (nm) { isDef = true; body = nm[2].trim(); }
+      else if (/^\([^)]+\)/.test(body)) isDef = true;
+      else if (!curSense) isDef = true;
+      else if (!looksLikeExample(body)) isDef = true;
+
+      if (isDef) {
+        var dkey = squash(body).slice(0, 60);
+        if (defSeen[dkey]) { curSense = null; return; }
+        defSeen[dkey] = true;
+        curSense = { def: body, ex: [] };
+        curPos.senses.push(curSense);
+      } else if (curSense) {
+        var exText = body.replace(/\s*\(따옴◄[^)]*\)\s*$/, "").trim();
+        if (exText && curSense.ex.indexOf(exText) === -1) curSense.ex.push(exText);
+      }
+    });
+
+    res.syn = res.syn.slice(0, 10);
+    res.ant = res.ant.slice(0, 8);
+    res.posList.forEach(function (g) {
+      g.senses.forEach(function (s) { s.ex = s.ex.slice(0, 4); });
+      g.senses = g.senses.slice(0, 8);
+    });
+    return res;
+  }
+
+  /* 구조화에 실패했을 때 쓰는 예전 평문 정리 (발음·품사 머리글만 남김) */
   function cleanWikiExtract(text) {
     var lines = String(text || "").split("\n");
     var out = [];
@@ -483,7 +752,6 @@
       }
       out.push(line);
     });
-    // 중복/과도한 길이 정리
     var seen = Object.create(null);
     var cleaned = [];
     out.forEach(function (l) {
@@ -505,43 +773,87 @@
       var pages = data && data.query && data.query.pages ? data.query.pages : {};
       var page = Object.keys(pages).map(function (k) { return pages[k]; })[0];
       if (!page || page.missing !== undefined || !page.extract) return null;
-      var cleaned = cleanWikiExtract(page.extract);
-      if (!cleaned) return null;
-      var payload = { title: page.title, text: cleaned };
-      liveCache[key] = payload;
-      return payload;
+      var parsed = parseWikiExtract(page.extract, word);
+      parsed.title = page.title || word;
+      if (!parsed.posList.length && !parsed.syn.length && !parsed.ant.length && !parsed.pron) {
+        var cleaned = cleanWikiExtract(page.extract);
+        if (!cleaned) return null;
+        parsed.text = cleaned;
+      }
+      liveCache[key] = parsed;
+      return parsed;
     }).catch(function () { return null; });
   }
 
   /* ---------- 발음 ---------- */
   var currentAudio = null;
+  var currentSpeakBtn = null;
+  var wakeLockAudio = null;
+
+  function clearSpeakBtn(btn) {
+    if (!btn) return;
+    btn.classList.remove("is-on");
+    btn.classList.remove("is-playing");
+    btn.removeAttribute("aria-busy");
+  }
+
+  /* audioUrl(Free Dictionary MP3)이 있으면 재생하고, 없거나 실패하면
+     window.speechSynthesis(en-US / ko-KR)로 읽는다.
+     지원하지 않는 환경에서는 조용히 아무 일도 하지 않는다(에러 방지). */
   function speakText(text, lang, audioUrl, btn) {
-    if (btn) {
-      btn.classList.add("is-on");
-      setTimeout(function () { btn.classList.remove("is-on"); }, 900);
-    }
+    if (!text) return;
+    if (currentAudio) { try { currentAudio.pause(); } catch (e0) {} }
+    if (currentSpeakBtn && currentSpeakBtn !== btn) clearSpeakBtn(currentSpeakBtn);
+    if (btn) { clearSpeakBtn(btn); btn.classList.add("is-on"); btn.setAttribute("aria-busy", "true"); }
+    currentSpeakBtn = btn || null;
+
+    var finished = false;
+    var finish = function () {
+      if (finished) return;
+      finished = true;
+      clearSpeakBtn(btn);
+      if (currentSpeakBtn === btn) currentSpeakBtn = null;
+    };
+    var hasSynth = ("speechSynthesis" in window) && (typeof window.SpeechSynthesisUtterance !== "undefined");
+    var fellBack = false;
+
     function synth() {
-      if (!("speechSynthesis" in window)) { toast("이 브라우저에서는 소리를 들을 수 없어요"); return; }
+      if (!hasSynth) { finish(); return; }
       try {
+        if (btn) btn.classList.add("is-on");
+        if (btn) btn.removeAttribute("aria-busy");
         window.speechSynthesis.cancel();
-        var u = new SpeechSynthesisUtterance(text);
+        var u = new window.SpeechSynthesisUtterance(String(text));
         u.lang = lang === "en" ? "en-US" : "ko-KR";
         u.rate = 0.92;
+        u.onend = finish;
+        u.onerror = finish;
         window.speechSynthesis.speak(u);
-      } catch (e) { toast("소리를 재생하지 못했어요"); }
+        // onend 가 오지 않는 기기에서도 버튼 색이 오래 남지 않게
+        setTimeout(finish, 3200);
+      } catch (e) { finish(); }
     }
+    function fallback() {
+      if (fellBack) return;
+      fellBack = true;
+      synth();
+    }
+
     if (audioUrl) {
       try {
-        if (currentAudio) { currentAudio.pause(); currentAudio = null; }
         var a = new Audio(audioUrl);
         currentAudio = a;
-        a.addEventListener("error", function () { synth(); }, { once: true });
+        a.preload = "auto";
+        a.addEventListener("ended", finish, { once: true });
+        a.addEventListener("error", fallback, { once: true });
+        a.addEventListener("playing", function () { if (btn) btn.removeAttribute("aria-busy"); }, { once: true });
         var p = a.play();
-        if (p && p.catch) p.catch(function () { synth(); });
+        if (p && p.catch) p.catch(fallback);
+        setTimeout(finish, 8000);
         return;
-      } catch (e) { /* fall through */ }
+      } catch (e1) { /* 다음: 기기 음성 */ }
     }
-    synth();
+    fallback();
   }
 
   /* ---------- 단어장 ---------- */
@@ -597,44 +909,103 @@
       "</div>" + inner + "</section>";
   }
 
+  /* ---------- 렌더: 공통 조각 (발음 버튼 · 비슷한 말 칩) ---------- */
+  function speakPillBtn(text, lang, audioUrl) {
+    var cls = lang === "en" ? "speak-pill en-speak" : "speak-pill ko-speak";
+    return '<button class="' + cls + '" type="button" data-speak="' + escapeHtml(text) +
+      '" data-lang="' + lang + '" data-audio="' + escapeHtml(audioUrl || "") +
+      '" aria-label="' + escapeHtml(text) + ' 발음 듣기">' + icon("sound") + "<span>발음 듣기</span></button>";
+  }
+
+  function mergeUnique(a, b) {
+    var out = [], seen = Object.create(null);
+    (a || []).concat(b || []).forEach(function (x) {
+      var s = String(x == null ? "" : x).trim();
+      if (!s) return;
+      var k = squash(s);
+      if (seen[k]) return;
+      seen[k] = true;
+      out.push(s);
+    });
+    return out;
+  }
+
+  /* 비슷한 말·반대말 칩 — 누르면 그 낱말로 바로 검색 */
+  function chipsField(syn, ant) {
+    syn = syn || []; ant = ant || [];
+    if (!syn.length && !ant.length) return "";
+    var html = '<div class="field"><div class="field-label">비슷한 말 · 반대말 <span class="ko-only">눌러서 바로 찾기</span></div><div class="tag-row">';
+    if (syn.length) {
+      html += '<span class="tag-group"><span class="tag-label">비슷한 말</span>';
+      syn.forEach(function (s) {
+        html += '<button class="tag syn" type="button" data-search="' + escapeHtml(s) + '">' + escapeHtml(s) + "</button>";
+      });
+      html += "</span>";
+    }
+    if (ant.length) {
+      html += '<span class="tag-group"><span class="tag-label">반대말</span>';
+      ant.forEach(function (s) {
+        html += '<button class="tag ant" type="button" data-search="' + escapeHtml(s) + '">' + escapeHtml(s) + "</button>";
+      });
+      html += "</span>";
+    }
+    html += "</div></div>";
+    return html;
+  }
+
+  /* 영영 뜻 중복 비교용: 소문자·기호 제거·관사/전치사 빼고 낱말 묶음을 정렬 */
+  function defKey(text) {
+    return squash(text).replace(/[^a-z0-9가-힣\s]/g, " ").split(/\s+/)
+      .filter(function (t) { return t && !/^(a|an|the|to|of|or|and|in|on|for|with|that|some|something|be|is)$/.test(t); })
+      .sort().join(" ");
+  }
+
+  function exampleKey(text) {
+    return squash(text).replace(/[^a-z0-9가-힣\s]/g, " ").replace(/\s+/g, " ").trim();
+  }
+
   /* ---------- 렌더: 영어 카드 ---------- */
-  function renderEnglishEntry(entry, live) {
+  function renderEnglishEntry(entry, live, liveState) {
     var word = entry ? entry.w : (live ? live.word : "");
     var koMeanings = entry ? (entry.ko || []) : [];
     var pos = entry ? entry.p : "";
     var liveDefs = live && live.defs ? live.defs : [];
+    var liveEx = live && live.examples ? live.examples : [];
+    var liveSyn = live && live.syn ? live.syn : [];
+    var liveAnt = live && live.ant ? live.ant : [];
+
+    // 내장 영영 뜻을 먼저, 실시간 영영 뜻은 중복을 빼고 뒤에 덧붙인다.
     var defs = [];
     var seenDef = Object.create(null);
-
-    if (entry && entry.defs) {
-      entry.defs.forEach(function (d) {
-        var key = squash(d).slice(0, 40);
-        if (seenDef[key]) return;
-        seenDef[key] = true;
-        defs.push({ pos: "", text: d });
-      });
-    }
-    // 내장 사전에 있는 낱말은 내장 뜻·예문만 보여 줍니다.
-    // 실시간 사전은 내장에 없는 낱말을 찾을 때만 씁니다(어려운 풀이·번역 없는 예문 방지).
-    if (!entry || !(entry.defs || []).length) {
-      liveDefs.forEach(function (d) {
-        var key = squash(d.text).slice(0, 40);
-        if (seenDef[key]) return;
-        seenDef[key] = true;
-        defs.push(d);
-      });
-    }
+    (entry && entry.defs ? entry.defs : []).forEach(function (d) {
+      var k = defKey(d);
+      if (!k || seenDef[k]) return;
+      seenDef[k] = true;
+      defs.push({ pos: "", text: d });
+    });
+    var builtinDefCount = defs.length;
+    var extraCap = builtinDefCount ? 6 : 60;   // 내장 밖 낱말은 뜻을 모두 보여 준다
+    var extra = 0;
+    liveDefs.forEach(function (d) {
+      if (extra >= extraCap) return;
+      var k = defKey(d.text);
+      if (!k || seenDef[k]) return;
+      seenDef[k] = true;
+      defs.push({ pos: d.pos || "", text: d.text });
+      extra++;
+    });
 
     var examples = [];
-    if (entry && entry.ex) {
-      entry.ex.forEach(function (pair) { examples.push({ en: pair[0], ko: pair[1] || "" }); });
+    var seenEx = Object.create(null);
+    function addExample(en, ko) {
+      var k = exampleKey(en);
+      if (!k || seenEx[k]) return;
+      seenEx[k] = true;
+      examples.push({ en: en, ko: ko || "" });
     }
-    if (!entry || !(entry.ex || []).length) {
-      (live && live.examples ? live.examples : []).forEach(function (ex) {
-        var dup = examples.some(function (e2) { return squash(e2.en) === squash(ex.en); });
-        if (!dup) examples.push(ex);
-      });
-    }
+    (entry && entry.ex ? entry.ex : []).forEach(function (pair) { addExample(pair[0], pair[1] || ""); });
+    liveEx.forEach(function (ex) { addExample(ex.en, ex.ko || ""); });
+    examples = examples.slice(0, 6);
 
     var phonetic = (entry && entry.ph) || (live && live.phonetic) || "";
     var audio = (live && live.audio) || "";
@@ -650,13 +1021,10 @@
     var html = '<article class="entry">';
     html += '<div class="entry-top"><div class="entry-title-wrap">';
     html += '<div class="entry-word en-word">' + escapeHtml(word) + "</div>";
-    if (phonetic) {
-      html += '<div class="phonetic"><span>' + escapeHtml(phonetic) + "</span>";
-      html += '<button class="icon-btn speak-btn speak-sm" type="button" data-speak="' + escapeHtml(word) + '" data-lang="en" data-audio="' + escapeHtml(audio) + '" aria-label="' + escapeHtml(word) + ' 발음 듣기">' + icon("sound") + "</button>";
-      html += "</div>";
-    } else {
-      html += '<div class="phonetic"><button class="icon-btn speak-btn speak-sm" type="button" data-speak="' + escapeHtml(word) + '" data-lang="en" data-audio="" aria-label="' + escapeHtml(word) + ' 발음 듣기">' + icon("sound") + "</button></div>";
-    }
+    html += '<div class="phonetic">';
+    if (phonetic) html += '<span class="phonetic-text">' + escapeHtml(phonetic) + "</span>";
+    html += speakPillBtn(word, "en", audio);
+    html += "</div>";
     html += "</div>";
     html += starButton("en", word.toLowerCase(), word, savedSub, word);
     html += "</div>";
@@ -672,20 +1040,26 @@
       });
       html += "</div></div>";
     } else if (!entry) {
-      html += '<div class="field"><div class="field-label">한국어 뜻</div><div class="field-body" style="color:var(--ink-3)">내장 단어장에 아직 없는 낱말이에요. 영영 뜻으로 확인해 보세요.</div></div>';
+      html += '<div class="field"><div class="field-label">한국어 뜻</div><div class="field-body" style="color:var(--ink-3)">내장 사전에 아직 없는 낱말이에요. 영영 뜻으로 확인해 보세요.</div></div>';
     }
 
     if (defs.length) {
       html += '<div class="field"><div class="field-label">영영 뜻 <span class="ko-only">English definition</span></div><ul class="def-list">';
-      defs.slice(0, 4).forEach(function (d, i) {
-        html += '<li><span class="num">' + (i + 1) + "</span><span>" + escapeHtml(d.text) + "</span></li>";
+      var prevPos = "";
+      defs.forEach(function (d, i) {
+        var badge = "";
+        if (d.pos && d.pos !== prevPos) badge = '<span class="def-pos">' + escapeHtml(EN_POS_KO[d.pos] ? EN_POS_KO[d.pos] + " · " + d.pos : d.pos) + "</span>";
+        if (d.pos) prevPos = d.pos;
+        html += '<li><span class="num">' + (i + 1) + "</span><span>" + badge + escapeHtml(d.text) + "</span></li>";
       });
       html += "</ul></div>";
     }
 
+    html += chipsField(liveSyn, liveAnt);
+
     if (examples.length) {
       html += '<div class="field"><div class="field-label">예문 <span class="ko-only">Examples</span></div><div class="examples">';
-      examples.slice(0, 4).forEach(function (ex) {
+      examples.forEach(function (ex) {
         html += '<div class="example"><div class="ex-en">' + escapeHtml(ex.en) + "</div>" +
           (ex.ko ? '<div class="ex-ko">' + escapeHtml(ex.ko) + "</div>" : "") + "</div>";
       });
@@ -771,19 +1145,76 @@
   }
 
   /* ---------- 렌더: 국어 카드 ---------- */
+  function isSimilarDef(a, b) {
+    var sa = squash(a).replace(/[.。]/g, ""), sb = squash(b).replace(/[.。]/g, "");
+    if (!sa || !sb) return false;
+    if (sa === sb) return true;
+    if (sa.length >= 5 && sb.length >= 5 && (sa.indexOf(sb) !== -1 || sb.indexOf(sa) !== -1)) return true;
+    return sa.length >= 10 && sa.slice(0, 10) === sb.slice(0, 10);
+  }
+
+  function renderWikiBox(live, entry) {
+    if (!live) return "";
+    var groups = live.posList || [];
+    var inner = "";
+    var shown = 0;
+    groups.forEach(function (g) {
+      var senses = (g.senses || []).filter(function (s) {
+        if (entry && entry.def && isSimilarDef(s.def, entry.def)) return false;
+        return true;
+      });
+      if (!senses.length) return;
+      inner += '<div class="wiki-pos"><div class="wiki-pos-head"><span class="sense-pos">' + escapeHtml(g.pos) + "</span></div><div class=\"wiki-senses\">";
+      senses.forEach(function (s) {
+        inner += '<div class="wiki-sense"><div class="wiki-def">' + escapeHtml(s.def) + "</div>";
+        if (s.ex && s.ex.length) {
+          inner += '<ul class="wiki-exs">' + s.ex.map(function (ex) {
+            return "<li>" + escapeHtml(ex) + "</li>";
+          }).join("") + "</ul>";
+        }
+        inner += "</div>";
+        shown++;
+      });
+      inner += "</div></div>";
+    });
+    if (shown) {
+      return '<div class="wiki-box"><div class="wiki-head">' + icon("wiki") + " 위키낱말사전 풀이</div>" +
+        '<div class="wiki-body wiki-structured">' + inner + "</div>" +
+        '<div class="wiki-note">뜻이 더 여러 가지일 수 있어요.</div></div>';
+    }
+    if (live.text) {
+      return '<div class="wiki-box"><div class="wiki-head">' + icon("wiki") + " 위키낱말사전 풀이</div>" +
+        '<div class="wiki-body">' + renderWikiLines(live.text, entry && entry.def) + "</div>" +
+        '<div class="wiki-note">뜻이 더 여러 가지일 수 있어요.</div></div>';
+    }
+    return "";
+  }
+
   function renderKoreanEntry(entry, live, liveState) {
     if (entry && (entry.kind === "idiom" || entry.kind === "proverb")) return renderStoryEntry(entry);
     var word = entry ? entry.w : (live ? live.title : "");
     var pos = entry && entry.p ? entry.p : "";
     var def = entry ? entry.def : "";
-    var sub = (pos ? pos + " · " : "") + firstSentence(def || (live ? live.text : ""), 52);
+    var livePos = live && live.posList ? live.posList : [];
+    var syn = mergeUnique(entry && entry.syn, live && live.syn);
+    var ant = mergeUnique(entry && entry.ant, live && live.ant);
+    var pron = (live && live.pron) || "";
+    var wikiFirstDef = "";
+    livePos.forEach(function (g) {
+      if (!wikiFirstDef && g.senses && g.senses.length) wikiFirstDef = g.senses[0].def;
+    });
+    var posLabel = pos || (livePos.length ? livePos[0].pos : "");
+    var sub = (posLabel ? posLabel + " · " : "") + firstSentence(def || wikiFirstDef || (live && live.text) || "", 52);
 
     var html = '<article class="entry">';
     html += '<div class="entry-top"><div class="entry-title-wrap">';
     html += '<div class="entry-word">' + escapeHtml(word) +
       (pos ? '<span class="pos">' + escapeHtml(pos) + "</span>" : "") + "</div>";
     html += '<div class="sub-meta">';
-    html += '<button class="icon-btn speak-btn speak-sm ko-speak" type="button" data-speak="' + escapeHtml(word) + '" data-lang="ko" data-audio="" aria-label="' + escapeHtml(word) + ' 발음 듣기">' + icon("wave") + "</button>";
+    html += '<span class="pron-wrap">';
+    if (pron) html += '<span class="pron" title="' + escapeHtml((live && live.ipa) ? "IPA " + live.ipa : "") + '">' + escapeHtml(pron) + "</span>";
+    html += speakPillBtn(word, "ko", "");
+    html += "</span>";
     if (entry && entry.h) {
       html += '<span class="hanja-origin">한자 <span class="hanja-mini">' + escapeHtml(entry.h) + "</span></span>";
     }
@@ -801,31 +1232,20 @@
         '<div class="ex-en" style="font-size:15.5px">' + escapeHtml(entry.ex) + "</div></div></div></div>";
     }
 
-    if (entry && ((entry.syn && entry.syn.length) || (entry.ant && entry.ant.length))) {
-      html += '<div class="field"><div class="field-label">비슷한 말 · 반대말</div><div class="tag-row">';
-      if (entry.syn && entry.syn.length) {
-        html += '<span class="tag-label">비슷한 말</span>';
-        entry.syn.forEach(function (s) { html += '<span class="tag syn">' + escapeHtml(s) + "</span>"; });
-      }
-      if (entry.ant && entry.ant.length) {
-        html += '<span class="tag-label" style="margin-left:6px">반대말</span>';
-        entry.ant.forEach(function (s) { html += '<span class="tag ant">' + escapeHtml(s) + "</span>"; });
-      }
-      html += "</div></div>";
-    }
+    html += chipsField(syn, ant);
 
-    // 위키낱말사전 풀이
+    // 위키낱말사전 실시간 풀이 (발음·품사별 뜻·예문·유의어·반의어를 구조화해 표시)
     if (liveState === "loading") {
       html += '<div class="wiki-box"><div class="wiki-head">' + icon("wiki") + " 위키낱말사전</div>" +
         '<div class="skel" style="height:13px;width:88%;margin-bottom:8px"></div>' +
         '<div class="skel" style="height:13px;width:70%;margin-bottom:8px"></div>' +
         '<div class="skel" style="height:13px;width:80%"></div></div>';
     } else if (live) {
-      html += '<div class="wiki-box"><div class="wiki-head">' + icon("wiki") + " 위키낱말사전 풀이</div>" +
-        '<div class="wiki-body">' + renderWikiLines(live.text, entry && entry.def) + "</div>" +
-        '<div class="wiki-note">뜻이 더 여러 가지일 수 있어요.</div></div>';
-    } else if (liveState === "done" && entry) {
+      html += renderWikiBox(live, entry);
+    } else if ((liveState === "done" || liveState === "failed") && entry) {
       html += '<div class="live-status" style="margin-top:12px;font-size:12.5px">위키낱말사전에서 더 찾지 못했어요.</div>';
+    } else if (liveState === "failed" && !entry) {
+      html += '<div class="empty">국어 사전에서 <b>' + escapeHtml(word) + "</b>을(를) 찾지 못했어요.</div>";
     }
 
     html += "</article>";
@@ -898,8 +1318,12 @@
     var enResults = tab === "all" || tab === "en" ? searchEnglish(q) : [];
     var hanjaResults = tab === "all" || tab === "hanja" ? searchHanja(q) : [];
 
-    var wantKoLive = (tab === "all" || tab === "ko") && isHangulQuery(q) && q.length <= 12 &&
-      !koResults.some(function (e) { return e.kind === "idiom" || e.kind === "proverb"; });
+    /* 사자성어·속담만 결과로 나오는 낱말이면 위키낱말사전을 찾지 않는다.
+       낱말(사랑·좋다…)을 찾았는데 속담이 함께 보일 뿐인 경우에는 실시간 보강을 받는다. */
+    var koStoryOnly = koResults.length > 0 && koResults.every(function (e) {
+      return e.kind === "idiom" || e.kind === "proverb";
+    });
+    var wantKoLive = (tab === "all" || tab === "ko") && isHangulQuery(q) && q.length <= 12 && !koStoryOnly;
     var wantEnLive = (tab === "all" || tab === "en") && isLatinQuery(q);
     state.wantKo = wantKoLive;
     state.wantEn = wantEnLive;
@@ -936,8 +1360,10 @@
     var total = ko.length + en.length + hanja.length + (liveEn && !en.some(function (e) { return e.w.toLowerCase() === liveEn.word.toLowerCase(); }) ? 1 : 0);
 
     var summary = [];
-    if (ko.length || (state.liveKoState === "loading" && (state.tab === "all" || state.tab === "ko"))) summary.push("국어 " + (ko.length || "…"));
-    if (en.length || (state.liveEnState === "loading" && (state.tab === "all" || state.tab === "en"))) summary.push("영어 " + (en.length || "…"));
+    var koLiveExtra = (liveKo && (state.liveKoState === "done" || state.liveKoState === "failed")) ? 1 : 0;
+    if (ko.length || koLiveExtra || (state.liveKoState === "loading" && (state.tab === "all" || state.tab === "ko"))) summary.push("국어 " + (ko.length || koLiveExtra || "…"));
+    var enLiveExtra = (liveEn && !en.some(function (e) { return e.w.toLowerCase() === liveEn.word.toLowerCase(); })) ? 1 : 0;
+    if (en.length || enLiveExtra || (state.liveEnState === "loading" && (state.tab === "all" || state.tab === "en"))) summary.push("영어 " + (en.length + enLiveExtra || "…"));
     if (hanja.length) summary.push("한자 " + hanja.length);
     el.resultSummary.innerHTML = summary.length ? summary.map(escapeHtml).join(" · ") : "찾은 낱말이 없어요";
 
@@ -977,11 +1403,11 @@
       if (enList.length) {
         enList.forEach(function (entry, i) {
           var live = (i === 0 && liveEn && liveEn.word.toLowerCase() === entry.w.toLowerCase()) ? liveEn : null;
-          enInner += renderEnglishEntry(entry, live);
+          enInner += renderEnglishEntry(entry, live, i === 0 ? state.liveEnState : "idle");
         });
       }
       if (liveIsNew) {
-        enInner += renderEnglishEntry(null, liveEn);
+        enInner += renderEnglishEntry(null, liveEn, "done");
       }
       if (!enInner) {
         if (state.liveEnState === "loading") {
