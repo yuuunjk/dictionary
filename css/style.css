@@ -1130,11 +1130,6 @@ button.tag:active { transform: scale(.96); }
 .share-btn:hover { border-color: var(--primary); background: #eef2ff; }
 .share-btn:active { transform: scale(.98); }
 .share-btn:focus-visible { outline: 3px solid rgba(58, 91, 245, .35); outline-offset: 2px; }
-.share-help {
-  margin-top: 7px; text-align: center;
-  font-size: 12px; line-height: 1.5; font-weight: 550; color: var(--ink-3);
-  word-break: keep-all;
-}
 
 /* ==========================================================================
    Toast
