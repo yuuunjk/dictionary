@@ -56,6 +56,9 @@
   var KEY_BOOK = "luka-dict-book-v1";
   /* 🔄 새로고침해도 보던 화면 그대로 — 마지막에 보던 탭·화면(홈·검색 결과·단어장)과 검색어를 남긴다 */
   var KEY_VIEW = "luka-dict-view-v1";
+  /* 🇰🇷 2단계 — 표준국어대사전 연결 주소(내 Apps Script 웹앱 /exec URL).
+     인증키는 Apps Script 안에만 있고, 여기에는 주소만 저장한다. */
+  var KEY_STDICT = "luka-dict-stdict-url-v1";
 
   function readStore(key, fallback) {
     try {
@@ -93,6 +96,9 @@
   if (!Array.isArray(book)) book = [];
   /* 시작할 때 읽어 둔다 — init 에서 탭을 그리며 덮어쓰기 전의 값이어야 되살릴 수 있다 */
   var startView = readSession(KEY_VIEW, null);
+
+  var stdictUrl = readStore(KEY_STDICT, "");
+  if (typeof stdictUrl !== "string") stdictUrl = "";
 
   /* ---------- 인덱스 ---------- */
   var enByWord = Object.create(null);
@@ -166,7 +172,14 @@
     reviewNext: $("#reviewNext"),
     toast: $("#toast"),
     backHome: $("#backHome"),
-    backHome2: $("#backHome2")
+    backHome2: $("#backHome2"),
+    settingsBtn: $("#settingsBtn"),
+    settingsModal: $("#settingsModal"),
+    stdictUrlInput: $("#stdictUrlInput"),
+    stdictStatus: $("#stdictStatus"),
+    stdictTest: $("#stdictTest"),
+    stdictSave: $("#stdictSave"),
+    stdictClear: $("#stdictClear")
   };
 
   /* ---------- 상태 ---------- */
@@ -175,14 +188,18 @@
     query: "",
     liveKo: null,
     liveEn: null,
+    liveStdict: null,
     liveKoState: "idle",
     liveEnState: "idle",
+    liveStdictState: "idle",
+    wantStdict: false,
     seq: 0,
     view: "home",
     dailyOpen: ""
   };
 
   var liveCache = Object.create(null);
+  var stdictCache = Object.create(null);
 
   /* ---------- 보던 화면 기억 ---------- */
   function saveView() {
@@ -785,6 +802,129 @@
     }).catch(function () { return null; });
   }
 
+  /* ---------- 실시간: 국립국어원 표준국어대사전 (Apps Script 중계) ---------- */
+  /* 주소는 사용자가 ⚙️ 설정에 붙여넣은 본인 Apps Script 웹앱 /exec URL 이다.
+     인증키는 Apps Script 안에만 있고 이 앱·공개 저장소에는 들어오지 않는다.
+     Apps Script ContentService 는 웹페이지 fetch(CORS)를 열어 주지 않아
+     script 태그(JSONP, callback=...)로 받아온다. Apps Script 쪽도 callback 을 지원한다. */
+  var STDICT_URL_RE = /^https:\/\/script\.google\.com\/(?:a\/macros\/[A-Za-z0-9._-]+\/s\/|macros\/s\/)[A-Za-z0-9_-]+\/exec$/;
+
+  function normalizeStdictUrl(raw) {
+    var u = String(raw || "").trim();
+    if (!u) return "";
+    if (u.indexOf("http://") === 0) u = "https://" + u.slice(7);
+    return u.replace(/[?#].*$/, "").replace(/\/+$/, "");
+  }
+  function isValidStdictUrl(u) {
+    return STDICT_URL_RE.test(String(u || ""));
+  }
+  function stdictUrlProblem(raw) {
+    var u = normalizeStdictUrl(raw);
+    if (!u) return "Apps Script 웹앱 주소를 입력해 주세요.";
+    if (/\/dev$/.test(u)) return "끝이 /exec 인 주소를 넣어 주세요. (/dev 주소는 나만 볼 수 있어요.)";
+    if (!isValidStdictUrl(u)) return "https://script.google.com/macros/s/…/exec 형식의 웹앱 주소를 넣어 주세요.";
+    return "";
+  }
+
+  var stdictJsonpSeq = 0;
+  function loadStdictJson(params, urlOverride) {
+    return new Promise(function (resolve, reject) {
+      var base = urlOverride || stdictUrl;
+      if (!base) { reject(new Error("nourl")); return; }
+      var cbName = "__nstStdict" + (++stdictJsonpSeq) + "_" + Math.floor(Math.random() * 1e6);
+      var script = document.createElement("script");
+      var finished = false;
+      var timer = setTimeout(function () { finish(new Error("timeout")); }, 15000);
+      function cleanup() {
+        clearTimeout(timer);
+        script.onload = null;
+        script.onerror = null;
+        if (script.parentNode) script.parentNode.removeChild(script);
+        try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
+      }
+      function finish(err, data) {
+        if (finished) return;
+        finished = true;
+        cleanup();
+        if (err) reject(err); else resolve(data);
+      }
+      window[cbName] = function (data) { finish(null, data); };
+      script.onerror = function () { finish(new Error("network")); };
+      var qs = [];
+      Object.keys(params || {}).forEach(function (k) {
+        qs.push(encodeURIComponent(k) + "=" + encodeURIComponent(String(params[k])));
+      });
+      qs.push("callback=" + encodeURIComponent(cbName));
+      script.src = base + (base.indexOf("?") === -1 ? "?" : "&") + qs.join("&");
+      script.async = true;
+      document.head.appendChild(script);
+    });
+  }
+
+  function testStdictConnection(url) {
+    return loadStdictJson({ ping: "1" }, url).then(function (data) {
+      if (!data || data.ok !== true) {
+        throw new Error((data && data.message) || "bad response");
+      }
+      return data;
+    });
+  }
+
+  function normalizeStdictPayload(data, fallbackWord) {
+    if (!data || data.ok !== true || !Array.isArray(data.items)) return null;
+    var items = [];
+    data.items.forEach(function (it) {
+      if (!it) return;
+      var rawSenses = Array.isArray(it.senses) ? it.senses : (it.senses ? [it.senses] : []);
+      var senses = [];
+      rawSenses.forEach(function (s) {
+        if (!s) return;
+        var def = String(s.def != null ? s.def : (s.definition != null ? s.definition : "")).trim();
+        if (!def) return;
+        var rawEx = Array.isArray(s.examples) ? s.examples : (s.examples ? [s.examples] : []);
+        var exs = [];
+        rawEx.forEach(function (ex) {
+          var t = "";
+          if (typeof ex === "string") t = ex;
+          else if (ex && typeof ex === "object") t = String(ex.example || ex.text || "");
+          t = t.trim();
+          if (t && exs.indexOf(t) === -1) exs.push(t);
+        });
+        senses.push({
+          no: String(s.no != null ? s.no : (s.sense_no || "")).trim(),
+          def: def,
+          type: String(s.type || "").trim(),
+          pos: String(s.pos || "").trim(),
+          examples: exs.slice(0, 3)
+        });
+      });
+      if (!senses.length) return;
+      items.push({
+        word: String(it.word || fallbackWord || "").replace(/\^/g, " ").trim(),
+        supNo: String(it.supNo != null ? it.supNo : (it.sup_no || "")).trim(),
+        pos: String(it.pos || "").trim(),
+        origin: String(it.origin || "").trim(),
+        pronunciation: String(it.pronunciation || "").trim(),
+        senses: senses
+      });
+    });
+    if (!items.length) return null;
+    return { word: String(data.word || fallbackWord || ""), items: items.slice(0, 4) };
+  }
+
+  function fetchStdictLive(word) {
+    if (!stdictUrl) return Promise.resolve(null);
+    var key = "st:" + word;
+    if (key in stdictCache) return Promise.resolve(stdictCache[key]);
+    return loadStdictJson({ q: word }).then(function (data) {
+      var parsed = normalizeStdictPayload(data, word);
+      if (parsed) stdictCache[key] = parsed;
+      return parsed;
+    }).catch(function () {
+      return null;  // 연결 실패는 조용히 넘어가고 기존 내장·위키 풀이만 보여 준다
+    });
+  }
+
   /* ---------- 발음 ---------- */
   var currentAudio = null;
   var currentSpeakBtn = null;
@@ -1153,14 +1293,70 @@
     return sa.length >= 10 && sa.slice(0, 10) === sb.slice(0, 10);
   }
 
-  function renderWikiBox(live, entry) {
+  /* 표준국어대사전 뜻풀이가 내장 뜻과 똑같은 글일 때만 중복으로 본다(공식 풀이가 더 길면 그대로 보여 준다) */
+  function sameDef(a, b) {
+    var sa = squash(a).replace(/[.。·…]/g, ""), sb = squash(b).replace(/[.。·…]/g, "");
+    return !!sa && sa === sb;
+  }
+
+  function renderStdictBox(stdict, entry) {
+    if (!stdict || !stdict.items || !stdict.items.length) return "";
+    var inner = "";
+    var shown = 0;
+    stdict.items.forEach(function (it) {
+      var senses = (it.senses || []).filter(function (s) {
+        if (entry && entry.def && sameDef(s.def, entry.def)) return false;
+        return true;
+      });
+      if (!senses.length || shown >= 12) return;
+      var originCjk = /[\u4e00-\u9fff]/.test(it.origin || "");
+      inner += '<div class="stdict-item"><div class="stdict-item-head">' +
+        '<span class="stdict-word">' + escapeHtml(it.word) +
+        (it.supNo && it.supNo !== "0" ? "<sup>" + escapeHtml(it.supNo) + "</sup>" : "") + "</span>" +
+        (it.pos ? '<span class="sense-pos">' + escapeHtml(it.pos) + "</span>" : "") +
+        (it.origin ? '<span class="stdict-origin">원어 <b' + (originCjk ? "" : ' class="stdict-origin-word"') + ">" + escapeHtml(it.origin) + "</b></span>" : "") +
+        (it.pronunciation ? '<span class="stdict-pron">[' + escapeHtml(it.pronunciation) + "]</span>" : "") +
+        '</div><ol class="stdict-senses">';
+      senses.forEach(function (s) {
+        if (shown >= 12) return;
+        shown++;
+        inner += '<li class="stdict-sense"><div class="stdict-def-row">' +
+          (s.pos && s.pos !== it.pos ? '<span class="sense-pos">' + escapeHtml(s.pos) + "</span>" : "") +
+          (s.type && s.type !== "일반어" ? '<span class="stdict-type">' + escapeHtml(s.type) + "</span>" : "") +
+          '<span class="stdict-def">' + escapeHtml(s.def) + "</span></div>";
+        if (s.examples && s.examples.length) {
+          inner += '<ul class="wiki-exs stdict-exs">' + s.examples.map(function (ex) {
+            return "<li>" + escapeHtml(ex) + "</li>";
+          }).join("") + "</ul>";
+        }
+        inner += "</li>";
+      });
+      inner += "</ol></div>";
+    });
+    if (!shown) return "";
+    return '<div class="stdict-box"><div class="stdict-head">' + icon("book") +
+      '<span>표준국어대사전 풀이</span><span class="stdict-source">국립국어원</span></div>' +
+      '<div class="stdict-body">' + inner + "</div>" +
+      '<div class="wiki-note">국립국어원 표준국어대사전 공식 풀이예요.</div></div>';
+  }
+
+  function renderWikiBox(live, entry, stdict) {
     if (!live) return "";
     var groups = live.posList || [];
+    var skipDefs = [];
+    if (entry && entry.def) skipDefs.push(entry.def);
+    if (stdict && stdict.items) {
+      stdict.items.forEach(function (it) {
+        (it.senses || []).forEach(function (s) { if (s.def) skipDefs.push(s.def); });
+      });
+    }
     var inner = "";
     var shown = 0;
     groups.forEach(function (g) {
       var senses = (g.senses || []).filter(function (s) {
-        if (entry && entry.def && isSimilarDef(s.def, entry.def)) return false;
+        for (var i = 0; i < skipDefs.length; i++) {
+          if (isSimilarDef(s.def, skipDefs[i])) return false;
+        }
         return true;
       });
       if (!senses.length) return;
@@ -1190,21 +1386,27 @@
     return "";
   }
 
-  function renderKoreanEntry(entry, live, liveState) {
+  function renderKoreanEntry(entry, live, liveState, stdict, stdictState) {
     if (entry && (entry.kind === "idiom" || entry.kind === "proverb")) return renderStoryEntry(entry);
-    var word = entry ? entry.w : (live ? live.title : "");
+    var hasStdict = !!(stdict && stdict.items && stdict.items.length);
+    var stFirst = hasStdict ? stdict.items[0] : null;
+    var word = entry ? entry.w : (live ? live.title : (stdict ? stdict.word : ""));
     var pos = entry && entry.p ? entry.p : "";
     var def = entry ? entry.def : "";
     var livePos = live && live.posList ? live.posList : [];
     var syn = mergeUnique(entry && entry.syn, live && live.syn);
     var ant = mergeUnique(entry && entry.ant, live && live.ant);
-    var pron = (live && live.pron) || "";
+    var pron = (live && live.pron) || (stFirst && stFirst.pronunciation ? "[" + stFirst.pronunciation + "]" : "");
     var wikiFirstDef = "";
     livePos.forEach(function (g) {
       if (!wikiFirstDef && g.senses && g.senses.length) wikiFirstDef = g.senses[0].def;
     });
-    var posLabel = pos || (livePos.length ? livePos[0].pos : "");
-    var sub = (posLabel ? posLabel + " · " : "") + firstSentence(def || wikiFirstDef || (live && live.text) || "", 52);
+    var stFirstDef = stFirst && stFirst.senses && stFirst.senses.length ? stFirst.senses[0].def : "";
+    var posLabel = pos || (stFirst && stFirst.pos ? stFirst.pos : "") || (livePos.length ? livePos[0].pos : "");
+    var sub = (posLabel ? posLabel + " · " : "") + firstSentence(def || stFirstDef || wikiFirstDef || (live && live.text) || "", 52);
+
+    var hanjaOrigin = entry && entry.h ? entry.h : "";
+    if (!hanjaOrigin && stFirst && /[\u4e00-\u9fff]/.test(stFirst.origin || "")) hanjaOrigin = stFirst.origin;
 
     var html = '<article class="entry">';
     html += '<div class="entry-top"><div class="entry-title-wrap">';
@@ -1215,8 +1417,8 @@
     if (pron) html += '<span class="pron" title="' + escapeHtml((live && live.ipa) ? "IPA " + live.ipa : "") + '">' + escapeHtml(pron) + "</span>";
     html += speakPillBtn(word, "ko", "");
     html += "</span>";
-    if (entry && entry.h) {
-      html += '<span class="hanja-origin">한자 <span class="hanja-mini">' + escapeHtml(entry.h) + "</span></span>";
+    if (hanjaOrigin) {
+      html += '<span class="hanja-origin">한자 <span class="hanja-mini">' + escapeHtml(hanjaOrigin) + "</span></span>";
     }
     html += "</div>";
     html += "</div>";
@@ -1234,6 +1436,16 @@
 
     html += chipsField(syn, ant);
 
+    // 표준국어대사전 공식 풀이 (설정한 Apps Script 주소가 있을 때)
+    if (hasStdict) {
+      html += renderStdictBox(stdict, entry);
+    } else if (stdictState === "loading") {
+      html += '<div class="stdict-box"><div class="stdict-head">' + icon("book") +
+        '<span>표준국어대사전</span></div>' +
+        '<div class="skel" style="height:13px;width:86%;margin-bottom:8px"></div>' +
+        '<div class="skel" style="height:13px;width:62%"></div></div>';
+    }
+
     // 위키낱말사전 실시간 풀이 (발음·품사별 뜻·예문·유의어·반의어를 구조화해 표시)
     if (liveState === "loading") {
       html += '<div class="wiki-box"><div class="wiki-head">' + icon("wiki") + " 위키낱말사전</div>" +
@@ -1241,10 +1453,10 @@
         '<div class="skel" style="height:13px;width:70%;margin-bottom:8px"></div>' +
         '<div class="skel" style="height:13px;width:80%"></div></div>';
     } else if (live) {
-      html += renderWikiBox(live, entry);
-    } else if ((liveState === "done" || liveState === "failed") && entry) {
+      html += renderWikiBox(live, entry, stdict);
+    } else if ((liveState === "done" || liveState === "failed") && entry && entry.def) {
       html += '<div class="live-status" style="margin-top:12px;font-size:12.5px">위키낱말사전에서 더 찾지 못했어요.</div>';
-    } else if (liveState === "failed" && !entry) {
+    } else if (liveState === "failed" && !entry && !hasStdict) {
       html += '<div class="empty">국어 사전에서 <b>' + escapeHtml(word) + "</b>을(를) 찾지 못했어요.</div>";
     }
 
@@ -1299,8 +1511,11 @@
     state.query = q;
     state.liveKo = null;
     state.liveEn = null;
+    state.liveStdict = null;
     state.liveKoState = "idle";
     state.liveEnState = "idle";
+    state.liveStdictState = "idle";
+    state.wantStdict = false;
     state.view = "result";
 
     if (opts.remember !== false) addRecent(q);
@@ -1325,11 +1540,14 @@
     });
     var wantKoLive = (tab === "all" || tab === "ko") && isHangulQuery(q) && q.length <= 12 && !koStoryOnly;
     var wantEnLive = (tab === "all" || tab === "en") && isLatinQuery(q);
+    var wantStdict = wantKoLive && !!stdictUrl;
     state.wantKo = wantKoLive;
     state.wantEn = wantEnLive;
+    state.wantStdict = wantStdict;
 
     if (wantKoLive) state.liveKoState = "loading";
     if (wantEnLive) state.liveEnState = "loading";
+    if (wantStdict) state.liveStdictState = "loading";
 
     renderResults({ ko: koResults, en: enResults, hanja: hanjaResults, q: q });
 
@@ -1350,6 +1568,15 @@
         renderResults({ ko: koResults, en: enResults, hanja: hanjaResults, q: q });
       });
     }
+
+    if (wantStdict) {
+      fetchStdictLive(q.trim()).then(function (live) {
+        if (seq !== state.seq) return;
+        state.liveStdict = live;
+        state.liveStdictState = live ? "done" : "failed";
+        renderResults({ ko: koResults, en: enResults, hanja: hanjaResults, q: q });
+      });
+    }
   }
 
   function renderResults(data) {
@@ -1359,9 +1586,10 @@
     var liveKo = state.liveKo;
     var total = ko.length + en.length + hanja.length + (liveEn && !en.some(function (e) { return e.w.toLowerCase() === liveEn.word.toLowerCase(); }) ? 1 : 0);
 
+    var koHasStdict = !!(state.liveStdict && state.liveStdict.items && state.liveStdict.items.length);
     var summary = [];
-    var koLiveExtra = (liveKo && (state.liveKoState === "done" || state.liveKoState === "failed")) ? 1 : 0;
-    if (ko.length || koLiveExtra || (state.liveKoState === "loading" && (state.tab === "all" || state.tab === "ko"))) summary.push("국어 " + (ko.length || koLiveExtra || "…"));
+    var koLiveExtra = ((liveKo || koHasStdict) && (state.liveKoState === "done" || state.liveKoState === "failed" || state.liveStdictState === "done")) ? 1 : 0;
+    if (ko.length || koLiveExtra || ((state.liveKoState === "loading" || state.liveStdictState === "loading") && (state.tab === "all" || state.tab === "ko"))) summary.push("국어 " + (ko.length || koLiveExtra || "…"));
     var enLiveExtra = (liveEn && !en.some(function (e) { return e.w.toLowerCase() === liveEn.word.toLowerCase(); })) ? 1 : 0;
     if (en.length || enLiveExtra || (state.liveEnState === "loading" && (state.tab === "all" || state.tab === "en"))) summary.push("영어 " + (en.length + enLiveExtra || "…"));
     if (hanja.length) summary.push("한자 " + hanja.length);
@@ -1370,7 +1598,7 @@
     var html = "";
 
     var showKo = state.tab === "ko" ||
-      (state.tab === "all" && (ko.length > 0 || (state.wantKo && state.liveKoState !== "failed")));
+      (state.tab === "all" && (ko.length > 0 || (state.wantKo && (state.liveKoState !== "failed" || koHasStdict))));
     var showEn = state.tab === "en" ||
       (state.tab === "all" && (en.length > 0 || state.wantEn || state.liveEn));
 
@@ -1379,19 +1607,24 @@
       var koInner = "";
       if (ko.length) {
         ko.forEach(function (entry, i) {
-          koInner += renderKoreanEntry(entry, i === 0 ? liveKo : null, i === 0 ? state.liveKoState : "idle");
+          koInner += renderKoreanEntry(entry, i === 0 ? liveKo : null, i === 0 ? state.liveKoState : "idle",
+            i === 0 ? state.liveStdict : null, i === 0 ? state.liveStdictState : "idle");
         });
       } else if (liveKo && state.liveKoState === "done") {
-        koInner += renderKoreanEntry(null, liveKo, "done");
-      } else if (state.liveKoState === "loading") {
-        koInner += renderKoreanEntry({ w: q, p: "", def: "", ex: "", syn: [], ant: [] }, null, "loading");
+        koInner += renderKoreanEntry(null, liveKo, "done", state.liveStdict, state.liveStdictState);
+      } else if (koHasStdict && state.liveStdictState === "done") {
+        koInner += renderKoreanEntry(null, null, state.liveKoState, state.liveStdict, "done");
+      } else if (state.liveKoState === "loading" || state.liveStdictState === "loading") {
+        koInner += renderKoreanEntry({ w: q, p: "", def: "", ex: "", syn: [], ant: [] }, null,
+          state.liveKoState === "loading" ? "loading" : state.liveKoState,
+          state.liveStdict, state.liveStdictState);
       } else {
         koInner = '<div class="empty">국어 사전에서 <b>' + escapeHtml(q) + "</b>을(를) 찾지 못했어요.</div>";
       }
       if (ko.length && liveKo && state.liveKoState === "done") {
         // 첫 카드에 위키 풀이가 이미 붙어 있음
       }
-      html += sectionWrap("ko", "국어", ko.length || (liveKo ? 1 : 0), ko.length > 1 ? "뜻이 여러 개예요" : "", koInner);
+      html += sectionWrap("ko", "국어", ko.length || ((liveKo || koHasStdict) ? 1 : 0), ko.length > 1 ? "뜻이 여러 개예요" : "", koInner);
     }
 
     /* 영어 */
@@ -1434,7 +1667,7 @@
       html += sectionWrap("hanja", "한자", hanja.length, hanjaMatchNote(q, hanja), hInner);
     }
 
-    if (!total && !ko.length && !en.length && !hanja.length && !liveEn && state.liveEnState !== "loading" && state.liveKoState !== "loading") {
+    if (!total && !ko.length && !en.length && !hanja.length && !liveEn && state.liveEnState !== "loading" && state.liveKoState !== "loading" && state.liveStdictState !== "loading" && !koHasStdict) {
       html = '<div class="no-result"><div class="nr-emoji">🔎</div><h3>‘' + escapeHtml(q) + "’을(를) 찾지 못했어요</h3>" +
         "<p>낱말의 철자를 확인하거나, 다른 낱말로 찾아보세요.</p>" +
         '<div class="sugg">' + ["사과", "apple", "大", "학교", "사랑"].map(function (s) {
@@ -1688,7 +1921,94 @@
 
   function closeReview() {
     el.modal.hidden = true;
-    document.body.style.overflow = "";
+    if (!el.settingsModal || el.settingsModal.hidden) document.body.style.overflow = "";
+  }
+
+  /* ---------- 설정 모달 (표준국어대사전 연결) ---------- */
+  var settingsTestSeq = 0;
+
+  function setStdictStatus(kind, html) {
+    if (!el.stdictStatus) return;
+    if (!kind) {
+      el.stdictStatus.hidden = true;
+      el.stdictStatus.className = "settings-status";
+      el.stdictStatus.innerHTML = "";
+      return;
+    }
+    el.stdictStatus.hidden = false;
+    el.stdictStatus.className = "settings-status " + kind;
+    el.stdictStatus.innerHTML = (kind === "pending" ? '<span class="spinner"></span>' : "") + "<span>" + html + "</span>";
+  }
+
+  function updateSettingsIndicator() {
+    if (!el.settingsBtn) return;
+    var on = !!stdictUrl;
+    el.settingsBtn.classList.toggle("is-on", on);
+    var label = on ? "사전 설정 (표준국어대사전 연결됨)" : "사전 설정";
+    el.settingsBtn.setAttribute("aria-label", label);
+    el.settingsBtn.title = label;
+  }
+
+  function openSettings() {
+    if (!el.settingsModal) return;
+    el.stdictUrlInput.value = stdictUrl;
+    if (stdictUrl) setStdictStatus("ok", "저장된 주소가 있어요. <b>연결 테스트</b>로 확인할 수 있어요.");
+    else setStdictStatus("", "");
+    el.settingsModal.hidden = false;
+    document.body.style.overflow = "hidden";
+    setTimeout(function () { try { el.stdictUrlInput.focus(); } catch (e) {} }, 30);
+  }
+
+  function closeSettings() {
+    if (!el.settingsModal) return;
+    el.settingsModal.hidden = true;
+    if (el.modal.hidden) document.body.style.overflow = "";
+  }
+
+  function runStdictTest() {
+    var raw = el.stdictUrlInput.value;
+    var problem = stdictUrlProblem(raw);
+    if (problem) { setStdictStatus("err", escapeHtml(problem)); return; }
+    var url = normalizeStdictUrl(raw);
+    var seq = ++settingsTestSeq;
+    el.stdictTest.disabled = true;
+    el.stdictTest.style.opacity = ".6";
+    setStdictStatus("pending", "웹앱에 연결해 보고 있어요…");
+    testStdictConnection(url).then(function (data) {
+      if (seq !== settingsTestSeq) return;
+      if (data.hasKey) {
+        setStdictStatus("ok", "<b>연결됐어요.</b> 표준국어대사전 인증키도 설정되어 있어요.");
+      } else {
+        setStdictStatus("warn", "웹앱에는 연결됐지만 <b>인증키가 아직 비어 있어요.</b> Apps Script 맨 위 STDICT_API_KEY 한 줄을 확인해 주세요.");
+      }
+    }).catch(function (err) {
+      if (seq !== settingsTestSeq) return;
+      var why = err && err.message === "timeout" ? "응답이 늦어요(15초)." : (err && err.message === "network" ? "주소를 열지 못했어요." : "");
+      setStdictStatus("err", "<b>연결하지 못했어요.</b> " + why + " 주소가 /exec 로 끝나는지, 배포 액세스가 '모든 사용자'인지 확인해 주세요.");
+    }).then(function () {
+      if (seq !== settingsTestSeq) return;
+      el.stdictTest.disabled = false;
+      el.stdictTest.style.opacity = "";
+    });
+  }
+
+  function saveStdictFromSettings() {
+    var raw = el.stdictUrlInput.value;
+    var u = normalizeStdictUrl(raw);
+    if (u) {
+      var problem = stdictUrlProblem(u);
+      if (problem) { setStdictStatus("err", escapeHtml(problem)); return; }
+    }
+    var changed = u !== stdictUrl;
+    stdictUrl = u;
+    writeStore(KEY_STDICT, stdictUrl);
+    stdictCache = Object.create(null);
+    updateSettingsIndicator();
+    closeSettings();
+    toast(u ? "표준국어대사전 연결을 저장했어요" : "표준국어대사전 연결을 해제했어요");
+    if (changed && state.view === "result" && state.query) {
+      runSearch(state.query, { remember: false });
+    }
   }
 
   function drawReview() {
@@ -1856,12 +2176,26 @@
   el.reviewNext.addEventListener("click", function () { moveReview(1); });
   $$("[data-close-modal]").forEach(function (n) { n.addEventListener("click", closeReview); });
 
+  if (el.settingsBtn) el.settingsBtn.addEventListener("click", openSettings);
+  if (el.stdictTest) el.stdictTest.addEventListener("click", runStdictTest);
+  if (el.stdictSave) el.stdictSave.addEventListener("click", saveStdictFromSettings);
+  if (el.stdictClear) el.stdictClear.addEventListener("click", function () {
+    el.stdictUrlInput.value = "";
+    saveStdictFromSettings();
+  });
+  if (el.stdictUrlInput) el.stdictUrlInput.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); runStdictTest(); }
+  });
+  $$("[data-close-settings]").forEach(function (n) { n.addEventListener("click", closeSettings); });
+
   document.addEventListener("keydown", function (e) {
+    var settingsOpen = el.settingsModal && !el.settingsModal.hidden;
+    if (e.key === "Escape" && settingsOpen) { closeSettings(); return; }
     if (e.key === "Escape" && !el.modal.hidden) closeReview();
     if (!el.modal.hidden && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
       moveReview(e.key === "ArrowRight" ? 1 : -1);
     }
-    if (e.key === "/" && document.activeElement !== el.input) {
+    if (e.key === "/" && document.activeElement !== el.input && el.modal.hidden && !settingsOpen) {
       e.preventDefault();
       el.input.focus();
     }
@@ -1904,6 +2238,7 @@
     setTab("all");
     renderHome();
     updateBookCount();
+    updateSettingsIndicator();
     if (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) {
       document.body.classList.add("standalone");
     }

@@ -28,6 +28,10 @@
       </div>
     </div>
 
+    <button class="settings-btn" id="settingsBtn" type="button" aria-label="사전 설정" title="사전 설정">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"></circle><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"></path></svg>
+    </button>
+
     <form class="search-form" id="searchForm" role="search" autocomplete="off">
       <div class="search-box">
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="M16 16l4.5 4.5"></path></svg>
@@ -138,9 +142,36 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v6c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V6l7-3z"></path><path d="M9 12l2 2 4-4"></path></svg>
       <span>검색 기록과 단어장은 <b>이 기기(브라우저) 안에만</b> 저장돼요. 뜻을 찾을 때 검색한 낱말만 사전 서비스에 전달되고, 아이 이름이나 기록은 보내지 않아요.</span>
     </p>
-    <p class="foot-src">영어 뜻풀이 Free Dictionary API · 어휘 선정 Oxford 3000/5000·NGSL(CC BY-SA 4.0) · 발음기호 ipa-dict(MIT) · 국어 뜻풀이 국립국어원 한국어기초사전(CC BY-SA 2.0 KR) · 위키낱말사전(CC BY-SA) · 한자 한국어문회 배정한자 · 부수·획수 Unicode Unihan</p>
+    <p class="foot-src">영어 뜻풀이 Free Dictionary API · 어휘 선정 Oxford 3000/5000·NGSL(CC BY-SA 4.0) · 발음기호 ipa-dict(MIT) · 국어 뜻풀이 국립국어원 한국어기초사전(CC BY-SA 2.0 KR) · 표준국어대사전(국립국어원, 연결 시) · 위키낱말사전(CC BY-SA) · 한자 한국어문회 배정한자 · 부수·획수 Unicode Unihan</p>
   </footer>
 </main>
+
+<!-- 설정 모달 -->
+<div class="modal" id="settingsModal" hidden>
+  <div class="modal-backdrop" data-close-settings></div>
+  <div class="modal-card settings-card" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal-head">
+      <button class="modal-x" type="button" data-close-settings aria-label="닫기">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"></path></svg>
+      </button>
+      <p class="modal-kicker" id="settingsTitle">사전 설정</p>
+      <p class="modal-progress">표준국어대사전 연결</p>
+    </div>
+    <div class="settings-body">
+      <label class="settings-label" for="stdictUrlInput">Apps Script 웹앱 주소 (끝이 /exec)</label>
+      <input class="settings-input" id="stdictUrlInput" type="url" inputmode="url"
+             placeholder="https://script.google.com/macros/s/…/exec"
+             autocomplete="off" autocapitalize="off" spellcheck="false">
+      <p class="settings-help">내 구글 Apps Script에 인증키를 넣고 <b>웹앱</b>으로 배포한 뒤 받은 <b>/exec</b> 주소를 붙여넣어 주세요. 주소는 <b>이 기기에만</b> 저장되고, 검색한 낱말만 내 스크립트를 거쳐 국립국어원으로 전달돼요.</p>
+      <div class="settings-status" id="stdictStatus" role="status" aria-live="polite" hidden></div>
+      <div class="modal-actions">
+        <button class="ghost-btn" id="stdictTest" type="button">연결 테스트</button>
+        <button class="primary-btn" id="stdictSave" type="button">저장</button>
+      </div>
+      <button class="text-btn settings-clear" id="stdictClear" type="button">연결 해제</button>
+    </div>
+  </div>
+</div>
 
 <!-- 복습 모달 -->
 <div class="modal" id="reviewModal" hidden>

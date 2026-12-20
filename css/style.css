@@ -101,6 +101,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round
 }
 
 .head-inner {
+  position: relative;
   max-width: 1060px;
   margin: 0 auto;
   padding: 14px 22px 10px;
@@ -128,6 +129,39 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round
   color: var(--ink-3);
   letter-spacing: .02em;
   line-height: 1.3;
+}
+
+/* 사전 설정 버튼 (헤더 오른쪽 위) */
+.settings-btn {
+  position: absolute;
+  right: 22px;
+  top: 16px;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: rgba(255, 255, 255, .86);
+  color: var(--ink-2);
+  box-shadow: var(--shadow-sm);
+  transition: color .14s, border-color .14s, background .14s, transform .1s;
+}
+.settings-btn svg { width: 19px; height: 19px; }
+.settings-btn:hover { color: var(--ink); border-color: var(--line-strong); background: #fff; }
+.settings-btn:active { transform: scale(.96); }
+.settings-btn:focus-visible { outline: 3px solid rgba(58, 91, 245, .35); outline-offset: 2px; }
+.settings-btn.is-on { color: var(--primary-deep); border-color: #cfd9fb; background: #f5f7ff; }
+.settings-btn.is-on::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #2c8a5a;
+  box-shadow: 0 0 0 2px #fff;
 }
 
 .search-form { margin-top: 12px; }
@@ -820,6 +854,63 @@ button.tag:active { transform: scale(.96); }
 }
 .wiki-exs li { font-size: 14px; line-height: 1.55; color: var(--ink-3); font-weight: 500; }
 
+/* 표준국어대사전 공식 풀이 상자 */
+.stdict-box {
+  margin-top: 15px;
+  padding: 14px 15px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #f7f9ff, #fbfcff);
+  border: 1px solid #dfe6fb;
+}
+.stdict-head,
+.wiki-head.stdict-head {
+  display: flex; align-items: center; gap: 7px;
+  flex-wrap: wrap;
+  font-size: 11.5px; font-weight: 800; letter-spacing: .06em; color: var(--primary-deep);
+  text-transform: uppercase;
+  margin-bottom: 9px;
+}
+.stdict-head svg { width: 16px; height: 16px; flex: none; }
+.stdict-source {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e9eeff;
+  color: var(--primary-deep);
+  font-size: 11px; font-weight: 800; letter-spacing: 0; text-transform: none;
+  white-space: nowrap;
+}
+.stdict-body { display: grid; gap: 12px; }
+.stdict-item + .stdict-item { padding-top: 12px; border-top: 1px solid #e4eafa; }
+.stdict-item-head {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px;
+  margin-bottom: 6px;
+}
+.stdict-word { font-size: 16px; font-weight: 800; letter-spacing: -0.02em; color: var(--ink); }
+.stdict-word sup { font-size: 11px; font-weight: 700; color: var(--ink-3); margin-left: 1px; vertical-align: super; }
+.stdict-item-head .sense-pos { margin-top: 0; }
+.stdict-origin {
+  font-size: 12.5px; font-weight: 650; color: #7a5a1d;
+  background: #fbf3e2; border: 1px solid #f0dfbd; border-radius: 7px; padding: 1px 7px;
+}
+.stdict-origin b { font-family: var(--hanja-font); font-weight: 500; font-size: 14px; color: #8a5a12; }
+.stdict-origin b.stdict-origin-word { font-family: inherit; font-size: 12.5px; font-weight: 700; }
+.stdict-pron { font-size: 13px; font-weight: 650; color: var(--ink-3); letter-spacing: 0; }
+.stdict-senses {
+  margin: 0; padding: 0; list-style: none;
+  display: grid; gap: 9px;
+}
+.stdict-sense { display: grid; gap: 4px; }
+.stdict-def-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 7px; }
+.stdict-def-row .sense-pos { font-size: 11.5px; padding: 1px 6px; margin-top: 0; }
+.stdict-type {
+  font-size: 11.5px; font-weight: 750; color: #5b6a8c;
+  background: #edf1fa; border: 1px solid #dde5f4; border-radius: 6px; padding: 0 6px;
+  white-space: nowrap;
+}
+.stdict-def { font-size: 15px; line-height: 1.6; color: var(--ink); font-weight: 550; }
+.stdict-exs { margin-top: 1px; }
+
 .live-status {
   display: flex; align-items: center; gap: 9px;
   margin-top: 14px;
@@ -977,6 +1068,57 @@ button.tag:active { transform: scale(.96); }
 .modal-actions { display: flex; gap: 10px; margin-top: 14px; }
 .modal-actions button { flex: 1; }
 
+/* 설정 모달 */
+.settings-card { width: min(460px, 100%); }
+.settings-body { display: grid; gap: 0; }
+.settings-label {
+  display: block;
+  font-size: 13px; font-weight: 800; color: var(--ink-2);
+  letter-spacing: -0.01em;
+  margin-bottom: 7px;
+}
+.settings-input {
+  width: 100%;
+  height: 46px;
+  padding: 0 13px;
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 14.5px; font-weight: 550;
+  letter-spacing: -0.01em;
+  outline: none;
+  transition: border-color .16s ease, box-shadow .16s ease;
+}
+.settings-input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 4px rgba(58, 91, 245, .12);
+}
+.settings-input::placeholder { font-weight: 450; }
+.settings-help {
+  margin-top: 8px;
+  font-size: 12.5px; line-height: 1.55; font-weight: 550; color: var(--ink-3);
+  word-break: keep-all;
+}
+.settings-help b { color: var(--ink-2); font-weight: 750; }
+.settings-status {
+  display: flex; align-items: flex-start; gap: 8px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 13px; line-height: 1.5; font-weight: 600;
+  word-break: keep-all;
+}
+.settings-status .spinner { margin-top: 2px; }
+.settings-status.ok { background: #eef8f1; border-color: #cde9d6; color: #226b46; }
+.settings-status.warn { background: #fff7e8; border-color: #f0dfbd; color: #7a5a1d; }
+.settings-status.err { background: #fdf0ec; border-color: #f3d3c9; color: #a23f2c; }
+.settings-clear { display: block; margin: 12px auto 0; font-size: 13px; }
+
 /* ==========================================================================
    Toast
    ========================================================================== */
@@ -1040,6 +1182,8 @@ button.tag:active { transform: scale(.96); }
 @media (max-width: 640px) {
   body { font-size: 16.5px; }
   .head-inner { padding: 10px 16px 7px; }
+  .settings-btn { right: 16px; top: 10px; width: 38px; height: 38px; border-radius: 12px; }
+  .settings-btn svg { width: 18px; height: 18px; }
   .brand-icon { width: 38px; height: 38px; border-radius: 12px; }
   .brand-text h1 { font-size: 17.5px; }
   .brand-text p { font-size: 11.5px; }
@@ -1091,6 +1235,10 @@ button.tag:active { transform: scale(.96); }
   .def-pos { font-size: 11px; padding: 1px 6px; }
   .wiki-def { font-size: 14.5px; }
   .wiki-exs li { font-size: 13.5px; }
+  .stdict-box { padding: 13px 13px; }
+  .stdict-def { font-size: 14.5px; }
+  .stdict-source { font-size: 10.5px; }
+  .settings-card { padding: 16px 16px 18px; border-radius: 20px; }
 
   .daily-card { gap: 3px; }
   .daily-word { font-size: 20px; }
