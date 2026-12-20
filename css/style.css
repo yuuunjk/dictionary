@@ -488,7 +488,7 @@ button.tcard:focus-visible { outline: 3px solid rgba(226, 197, 122, .7); outline
   margin-top: 3px; font-size: 16px; line-height: 1.48; color: var(--ink-2);
 }
 .dc-when {
-  display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden;
+  display: block;
   margin-top: 6px;
   padding: 5px 11px 6px;
   border-radius: 12px;
@@ -1293,8 +1293,8 @@ body.help-open .app-head { z-index: 1; }
   body { font-size: 15.5px; }
   .head-inner {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
-    grid-template-areas: "brand menu help settings" "search search search search";
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: "brand help settings" "menu menu menu" "search search search";
     align-items: center;
     gap: 6px 5px;
     padding: 8px 12px 9px;
@@ -1302,13 +1302,13 @@ body.help-open .app-head { z-index: 1; }
   .brand { grid-area: brand; }
   .brand-name { font-size: 21px; }
   .brand-sub { display: none; }
-  .menu { grid-area: menu; margin-left: 2px; gap: 4px; overflow-x: auto; scrollbar-width: none; padding: 0 1px; }
+  .menu { grid-area: menu; margin-left: 0; gap: 5px; overflow-x: auto; scrollbar-width: none; padding: 0 1px; }
   .menu::-webkit-scrollbar { display: none; }
-  .menu-item { height: 30px; padding: 0 8px; font-size: 12.5px; gap: 3px; border-width: 1.5px; }
-  .menu-item.is-active { padding: 0 10px; }
+  .menu-item { height: 32px; padding: 0 10px; font-size: 13px; gap: 4px; border-width: 1.5px; }
+  .menu-item.is-active { padding: 0 12px; }
   .menu-item .dot { width: 5px; height: 5px; }
-  .menu-item .star { font-size: 11px; }
-  .menu-item .count { min-width: 16px; height: 16px; font-size: 10px; padding: 0 4px; }
+  .menu-item .star { font-size: 12px; }
+  .menu-item .count { min-width: 17px; height: 17px; font-size: 10.5px; padding: 0 4px; }
   .help-btn { grid-area: help; width: 33px; height: 33px; font-size: 16.5px; }
   .settings-btn { grid-area: settings; width: 33px; height: 33px; border-radius: 11px; }
   .settings-btn svg { width: 15px; height: 15px; }
