@@ -90,6 +90,14 @@
       <p>국어 · 영어 · 한자를 한 번에 찾고, 마음에 드는 낱말은 단어장에 담아 두세요.</p>
     </div>
 
+    <section class="block" id="recentBlock" hidden aria-labelledby="recentTitle">
+      <div class="block-head">
+        <h3 id="recentTitle">최근 찾은 낱말</h3>
+        <button class="text-btn" id="clearRecent" type="button">기록 지우기</button>
+      </div>
+      <div class="chips" id="recentChips"></div>
+    </section>
+
     <section class="block" aria-labelledby="todayTitle">
       <div class="block-head">
         <h3 id="todayTitle"><span class="blk-sticker" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l2.1 5.9L20 11l-5.9 2.1L12 19l-2.1-5.9L4 11l5.9-2.1z"></path></svg></span>오늘의 추천 낱말</h3>
@@ -103,14 +111,6 @@
       </div>
       <div class="daily-grid" id="dailyGrid"></div>
       <div class="daily-detail" id="dailyDetail" hidden></div>
-    </section>
-
-    <section class="block" id="recentBlock" hidden aria-labelledby="recentTitle">
-      <div class="block-head">
-        <h3 id="recentTitle">최근 찾은 낱말</h3>
-        <button class="text-btn" id="clearRecent" type="button">기록 지우기</button>
-      </div>
-      <div class="chips" id="recentChips"></div>
     </section>
 
     <section class="block" aria-labelledby="bookHomeTitle">
