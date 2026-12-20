@@ -179,6 +179,7 @@
     stdictStatus: $("#stdictStatus"),
     stdictTest: $("#stdictTest"),
     stdictSave: $("#stdictSave"),
+    stdictShare: $("#stdictShare"),
     stdictClear: $("#stdictClear")
   };
 
@@ -2011,6 +2012,106 @@
     }
   }
 
+  /* 🔗 v20 — 다른 기기 간편 연결 링크
+     https://yuuunjk.github.io/dictionary/?stdict=<인코딩한 /exec 주소> 로 한 번 열면
+     주소를 localStorage 에 저장하고, 주소창에서는 stdict 파라미터를 지운다.
+     잘못된 주소는 기존 저장값을 덮어쓰지 않는다. */
+  var STDICT_SHARE_BASE = "https://yuuunjk.github.io/dictionary/?stdict=";
+
+  function stripStdictParamFromAddress() {
+    try {
+      var u = new URL(location.href);
+      if (!u.searchParams.has("stdict")) return;
+      u.searchParams.delete("stdict");
+      history.replaceState(history.state, "", u.pathname + u.search + u.hash);
+    } catch (e) {}
+  }
+
+  function applyStdictFromQuery() {
+    if (!location.search) return false;
+    var raw = "";
+    try {
+      var params = new URLSearchParams(location.search);
+      if (!params.has("stdict")) return false;
+      raw = params.get("stdict") || "";
+    } catch (e) {
+      return false;
+    }
+    var u = normalizeStdictUrl(raw);
+    var valid = !!u && isValidStdictUrl(u);
+    if (valid) {
+      stdictUrl = u;
+      writeStore(KEY_STDICT, stdictUrl);
+      stdictCache = Object.create(null);
+      updateSettingsIndicator();
+      setTimeout(function () { toast("표준국어대사전이 연결됐어요!"); }, 220);
+    } else if (raw.trim()) {
+      setTimeout(function () { toast("연결 링크의 주소가 올바르지 않아요"); }, 220);
+    }
+    stripStdictParamFromAddress();
+    return valid;
+  }
+
+  function buildStdictShareLink(url) {
+    return STDICT_SHARE_BASE + encodeURIComponent(url);
+  }
+
+  function copyViaTextBox(text) {
+    var ta = null;
+    try {
+      ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.top = "0";
+      ta.style.left = "-9999px";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      var ok = false;
+      try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+      return ok;
+    } catch (e) {
+      return false;
+    } finally {
+      if (ta && ta.parentNode) ta.parentNode.removeChild(ta);
+    }
+  }
+
+  function copyText(text) {
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        return navigator.clipboard.writeText(text).then(function () { return true; }, function () {
+          return copyViaTextBox(text);
+        });
+      }
+    } catch (e) {}
+    return Promise.resolve(copyViaTextBox(text));
+  }
+
+  function copyStdictShareLink() {
+    var raw = el.stdictUrlInput ? el.stdictUrlInput.value : "";
+    var u = normalizeStdictUrl(raw);
+    if (u) {
+      var problem = isValidStdictUrl(u) ? "" : stdictUrlProblem(raw);
+      if (problem) { setStdictStatus("err", escapeHtml(problem)); return; }
+    } else if (stdictUrl) {
+      u = stdictUrl;
+    } else {
+      setStdictStatus("err", "먼저 Apps Script 웹앱 주소를 입력하거나 저장해 주세요.");
+      return;
+    }
+    var link = buildStdictShareLink(u);
+    copyText(link).then(function (ok) {
+      if (ok) {
+        setStdictStatus("ok", "연결 링크를 복사했어요! 아이 탭에서 이 링크를 한 번만 열면 바로 연결돼요.");
+      } else {
+        setStdictStatus("err", "링크를 복사하지 못했어요. 아래 입력칸의 주소를 복사해 설정에 붙여넣어 주세요.");
+      }
+    });
+  }
+
   function drawReview() {
     var item = review.items[review.idx];
     if (!item) return;
@@ -2179,6 +2280,7 @@
   if (el.settingsBtn) el.settingsBtn.addEventListener("click", openSettings);
   if (el.stdictTest) el.stdictTest.addEventListener("click", runStdictTest);
   if (el.stdictSave) el.stdictSave.addEventListener("click", saveStdictFromSettings);
+  if (el.stdictShare) el.stdictShare.addEventListener("click", copyStdictShareLink);
   if (el.stdictClear) el.stdictClear.addEventListener("click", function () {
     el.stdictUrlInput.value = "";
     saveStdictFromSettings();
@@ -2235,6 +2337,7 @@
   }
 
   function init() {
+    applyStdictFromQuery();
     setTab("all");
     renderHome();
     updateBookCount();

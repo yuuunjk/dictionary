@@ -1118,6 +1118,23 @@ button.tag:active { transform: scale(.96); }
 .settings-status.warn { background: #fff7e8; border-color: #f0dfbd; color: #7a5a1d; }
 .settings-status.err { background: #fdf0ec; border-color: #f3d3c9; color: #a23f2c; }
 .settings-clear { display: block; margin: 12px auto 0; font-size: 13px; }
+.share-btn {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  width: 100%; height: 44px; margin-top: 10px; padding: 0 14px;
+  border: 1px solid #cfd9fb; border-radius: 12px;
+  background: #f5f7ff; color: var(--primary-deep);
+  font-size: 14.5px; font-weight: 750; letter-spacing: -0.01em;
+  transition: border-color .14s, background .14s, transform .1s;
+}
+.share-btn svg { width: 17px; height: 17px; flex: none; }
+.share-btn:hover { border-color: var(--primary); background: #eef2ff; }
+.share-btn:active { transform: scale(.98); }
+.share-btn:focus-visible { outline: 3px solid rgba(58, 91, 245, .35); outline-offset: 2px; }
+.share-help {
+  margin-top: 7px; text-align: center;
+  font-size: 12px; line-height: 1.5; font-weight: 550; color: var(--ink-3);
+  word-break: keep-all;
+}
 
 /* ==========================================================================
    Toast
