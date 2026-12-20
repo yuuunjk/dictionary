@@ -1,4 +1,4 @@
-/* 낱말상자 — 오프라인 캐시 서비스 워커
+/* 사전 — 오프라인 캐시 서비스 워커
    앱 화면·내장 데이터·글꼴·아이콘만 기기에 저장합니다.
    검색 기록과 단어장은 서비스 워커를 거치지 않고 브라우저 localStorage에만 남습니다. */
 /* v17 — 🏠 2026-12-18 — 보던 탭·화면 기억(localStorage)을 sessionStorage 로 옮겨, 앱을 끝까지 닫았다 새로 열면 기본 홈 화면부터 연다 (같은 창 새로고침은 그대로). 화면 버전 그대로, 캐시만 올림 */
@@ -6,7 +6,8 @@
 /* v19 — 🇰🇷 2026-12-21 — 2단계: 표준국어대사전 공식 Open API 연동 — 헤더 ⚙️ 설정에서 내 Apps Script 웹앱(/exec) 주소 저장·연결 테스트(ping), 국어 카드에 '표준국어대사전 풀이'(뜻·품사·예문·원어/한자) 표시, 위키낱말사전과 중복 정리 */
 /* v20 — 🔗 2026-12-21 — 다른 기기 간편 연결 링크: ?stdict=<exec 주소> 로 한 번 열면 자동 저장·초록 점·안내 토스트 후 주소창 정리, ⚙️ 설정에 '다른 기기용 연결 링크 복사' 버튼 */
 /* v21 — ✂️ 2026-12-21 — 설정 모달에서 '다른 기기용 연결 링크 복사' 버튼 아래 설명 문구 제거 */
-const CACHE = 'luka-dict-v21';
+/* v22 — 🎨 2026-12-21 — 사전 전면 리뉴얼: 이름 '사전'·파스텔 스터디 카드 3안·부산단디고딕·1안 테라코타 책 아이콘, 한 줄 통합 헤더(메뉴 옆 검색창·? 도움말 모달), 탭과 상관없는 언어 자동 검색, 한자 어원·상형 이야기(8급~5급 500자 + SVG 픽토그램) */
+const CACHE = 'luka-dict-v22';
 const ASSETS = [
   './',
   './index.html',
@@ -17,7 +18,9 @@ const ASSETS = [
   './js/data-ko.js',
   './icons/app-icon-192.png',
   './icons/app-icon-512.png',
-  './fonts/PretendardVariable.woff2',
+  './fonts/busanL.woff2',
+  './fonts/busanM.woff2',
+  './fonts/busanB.woff2',
   './fonts/DictHanja.woff2',
   './manifest.webmanifest'
 ];

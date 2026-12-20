@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>낱말상자 · 국어·영어·한자</title>
-<meta name="description" content="국어, 영어, 한자를 한 곳에서 찾는 낱말상자. 광고도, 댓글도 없이 낱말만 담았습니다.">
-<meta name="theme-color" content="#F6F7FB">
+<title>사전 · 국어·영어·한자</title>
+<meta name="description" content="국어, 영어, 한자를 한 곳에서 찾는 사전. 광고도, 댓글도 없이 낱말만 담았습니다.">
+<meta name="theme-color" content="#FDF8EA">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="낱말상자">
+<meta name="apple-mobile-web-app-title" content="사전">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./icons/app-icon-192.png" sizes="192x192">
 <link rel="apple-touch-icon" href="./icons/app-icon-192.png">
@@ -20,23 +20,26 @@
 
 <header class="app-head" id="appHead">
   <div class="head-inner">
-    <div class="brand">
-      <img class="brand-icon" src="./icons/app-icon-192.png" alt="" width="44" height="44">
-      <div class="brand-text">
-        <h1>낱말상자</h1>
-        <p>국어 · 영어 · 한자</p>
-      </div>
-    </div>
-
-    <button class="settings-btn" id="settingsBtn" type="button" aria-label="사전 설정" title="사전 설정">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"></circle><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"></path></svg>
+    <button class="brand" id="brandHome" type="button" aria-label="사전 홈">
+      <span class="brand-name">사전</span>
+      <span class="brand-sub">국어 · 영어 · 한자</span>
     </button>
+
+    <nav class="menu" id="menu" aria-label="사전 메뉴">
+      <button class="menu-item is-active" data-tab="all" type="button" aria-current="page">홈</button>
+      <button class="menu-item" data-tab="ko" type="button"><i class="dot ko"></i>국어</button>
+      <button class="menu-item" data-tab="en" type="button"><i class="dot en"></i>영어</button>
+      <button class="menu-item" data-tab="hanja" type="button"><i class="dot hanja"></i>한자</button>
+      <button class="menu-item" data-tab="book" type="button"><span class="star">★</span>내 단어장<span class="count" id="bookCount" hidden>0</span></button>
+    </nav>
 
     <form class="search-form" id="searchForm" role="search" autocomplete="off">
       <div class="search-box">
-        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="M16 16l4.5 4.5"></path></svg>
+        <span class="search-icon-chip" aria-hidden="true">
+          <svg class="search-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"></circle><path d="M16 16l4.5 4.5"></path></svg>
+        </span>
         <input id="searchInput" class="search-input" type="search" name="q" enterkeyhint="search"
-               placeholder="낱말을 입력하세요 (예: 사과, apple, 大)" aria-label="낱말 검색"
+               placeholder="낱말을 입력하세요 (예: 사과, apple, 山)" aria-label="낱말 검색"
                autocapitalize="off" autocorrect="off" spellcheck="false">
         <button class="search-clear" id="searchClear" type="button" aria-label="입력 지우기" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"></path></svg>
@@ -45,13 +48,11 @@
       </div>
     </form>
 
-    <nav class="tabs" id="tabs" aria-label="사전 종류">
-      <button class="tab is-active" data-tab="all" type="button"><span class="dot dot-all"></span>전체</button>
-      <button class="tab" data-tab="ko" type="button"><span class="dot dot-ko"></span>국어</button>
-      <button class="tab" data-tab="en" type="button"><span class="dot dot-en"></span>영어</button>
-      <button class="tab" data-tab="hanja" type="button"><span class="dot dot-hanja"></span>한자</button>
-      <button class="tab" data-tab="book" type="button"><span class="star">★</span>내 단어장<span class="tab-count" id="bookCount" hidden>0</span></button>
-    </nav>
+    <button class="help-btn" id="helpBtn" type="button" aria-label="사용법과 출처 보기" title="사용법 · 출처">?</button>
+
+    <button class="settings-btn" id="settingsBtn" type="button" aria-label="사전 설정" title="사전 설정">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.1"></circle><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"></path></svg>
+    </button>
   </div>
 </header>
 
@@ -59,14 +60,14 @@
 
   <!-- 홈 -->
   <section class="view" id="homeView" aria-labelledby="homeTitle">
-    <div class="hello">
-      <h2 id="homeTitle">오늘은 어떤 낱말을<br class="br-mobile"> 찾아볼까요?</h2>
+    <div class="hero">
+      <h2 id="homeTitle">오늘은 어떤 낱말을 <span class="hl">찾아볼까요?</span></h2>
       <p>국어 · 영어 · 한자를 한 번에 찾고, 마음에 드는 낱말은 단어장에 담아 두세요.</p>
     </div>
 
     <section class="block" aria-labelledby="todayTitle">
       <div class="block-head">
-        <h3 id="todayTitle">오늘의 추천 낱말</h3>
+        <h3 id="todayTitle"><span class="blk-sticker" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l2.1 5.9L20 11l-5.9 2.1L12 19l-2.1-5.9L4 11l5.9-2.1z"></path></svg></span>오늘의 추천 낱말</h3>
         <span class="block-sub" id="todayDate"></span>
       </div>
       <div class="today-grid" id="todayGrid"></div>
@@ -74,7 +75,7 @@
 
     <section class="block" aria-labelledby="dailyTitle">
       <div class="block-head">
-        <h3 id="dailyTitle">오늘의 사자성어 · 속담</h3>
+        <h3 id="dailyTitle"><span class="blk-sticker sage" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 20V10"></path><path d="M12 12c0-4 3-6 7-6 0 4-3 6-7 6z"></path><path d="M12 15c0-3-2.4-4.6-5.6-4.6 0 3 2.4 4.6 5.6 4.6z"></path></svg></span>오늘의 사자성어 · 속담</h3>
         <span class="block-sub" id="dailyDate"></span>
       </div>
       <div class="daily-grid" id="dailyGrid"></div>
@@ -95,16 +96,6 @@
         <button class="text-btn" data-tab-link="book" type="button">전체 보기</button>
       </div>
       <div class="book-home" id="bookHome"></div>
-    </section>
-
-    <section class="block how" aria-labelledby="howTitle">
-      <h3 id="howTitle">이렇게 찾아요</h3>
-      <ul class="how-list">
-        <li><span class="how-badge ko">국어</span><span class="how-text">낱말을 그대로 입력해요. 발음·뜻·예문과 위키낱말사전 풀이, 비슷한 말·반대말을 함께 보여줘요.</span></li>
-        <li><span class="how-badge en">영어</span><span class="how-text"><b>apple</b>처럼 영어로, 또는 <b>사과</b>처럼 한글로 입력해도 돼요. 🔊를 누르면 발음을 들려줘요.</span></li>
-        <li><span class="how-badge hanja">한자</span><span class="how-text"><b>大</b>, <b>대</b>, <b>클 대</b>, <b>클</b> — 어떻게 입력해도 찾아져요.</span></li>
-        <li><span class="how-badge ko">속담</span><span class="how-text">사자성어와 속담은 뜻과 함께 <b>유래</b>, <b>이럴 때 써요</b>, 예문까지 보여줘요.</span></li>
-      </ul>
     </section>
   </section>
 
@@ -136,15 +127,33 @@
     </div>
     <div id="bookBody"></div>
   </section>
+</main>
 
-  <footer class="foot">
-    <p class="foot-privacy">
+<!-- 사용법 · 출처 모달 (? 버튼) -->
+<div class="help-modal" id="helpModal" hidden>
+  <div class="help-backdrop" data-help-close></div>
+  <div class="help-card" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+    <button class="help-x" type="button" data-help-close aria-label="닫기">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"></path></svg>
+    </button>
+    <p class="help-kicker">사용법 · 출처</p>
+    <h2 id="helpTitle">이렇게 찾아요</h2>
+    <ul class="help-list">
+      <li><span class="help-badge ko">국어</span><p>낱말을 그대로 입력해요. 발음·뜻·예문과 위키낱말사전 풀이, 비슷한 말·반대말을 함께 보여줘요.</p></li>
+      <li><span class="help-badge en">영어</span><p><b>apple</b>처럼 영어로, 또는 <b>사과</b>처럼 한글로 입력해도 돼요. 🔊를 누르면 발음을 들려줘요.</p></li>
+      <li><span class="help-badge hanja">한자</span><p><span class="hanja">大</span>, <b>대</b>, <b>클 대</b>, <b>클</b> — 어떻게 입력해도 찾아져요. 글자의 <b>모양(상형)과 어원</b> 이야기도 함께 볼 수 있어요.</p></li>
+      <li><span class="help-badge idiom">속담</span><p>사자성어와 속담은 뜻과 함께 <b>유래</b>, <b>이럴 때 써요</b>, 예문까지 보여줘요.</p></li>
+    </ul>
+    <div class="help-src">
+      <h3>자료 출처</h3>
+      <p>영어 뜻풀이 Free Dictionary API · 어휘 선정 Oxford 3000/5000·NGSL(CC BY-SA 4.0) · 발음기호 ipa-dict(MIT) · 국어 뜻풀이 국립국어원 한국어기초사전(CC BY-SA 2.0 KR) · 표준국어대사전(국립국어원, 연결 시) · 위키낱말사전(CC BY-SA) · 한자 한국어문회 배정한자 · 부수·획수 Unicode Unihan</p>
+    </div>
+    <p class="help-privacy">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v6c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V6l7-3z"></path><path d="M9 12l2 2 4-4"></path></svg>
       <span>검색 기록과 단어장은 <b>이 기기(브라우저) 안에만</b> 저장돼요. 뜻을 찾을 때 검색한 낱말만 사전 서비스에 전달되고, 아이 이름이나 기록은 보내지 않아요.</span>
     </p>
-    <p class="foot-src">영어 뜻풀이 Free Dictionary API · 어휘 선정 Oxford 3000/5000·NGSL(CC BY-SA 4.0) · 발음기호 ipa-dict(MIT) · 국어 뜻풀이 국립국어원 한국어기초사전(CC BY-SA 2.0 KR) · 표준국어대사전(국립국어원, 연결 시) · 위키낱말사전(CC BY-SA) · 한자 한국어문회 배정한자 · 부수·획수 Unicode Unihan</p>
-  </footer>
-</main>
+  </div>
+</div>
 
 <!-- 설정 모달 -->
 <div class="modal" id="settingsModal" hidden>

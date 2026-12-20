@@ -1,5 +1,5 @@
 /* ==========================================================================
-   낱말상자 — app.js
+   사전 — app.js
    국어 · 영어 · 한자 통합 검색 / 단어장 / 복습
    모든 기록은 localStorage(이 기기)에만 저장합니다.
    ========================================================================== */
@@ -142,7 +142,10 @@
     form: $("#searchForm"),
     input: $("#searchInput"),
     clear: $("#searchClear"),
-    tabs: $("#tabs"),
+    menu: $("#menu"),
+    brandHome: $("#brandHome"),
+    helpBtn: $("#helpBtn"),
+    helpModal: $("#helpModal"),
     bookCount: $("#bookCount"),
     homeView: $("#homeView"),
     resultView: $("#resultView"),
@@ -252,6 +255,16 @@
     return /^[가-힣\s]+$/.test(q);
   }
 
+  /* 입력 문자열로 어느 사전을 찾을지 판단한다 — 영문→영어, 한자 포함→한자, 한글→국어(+한자어) */
+  function detectLang(q) {
+    var s = String(q || "").trim();
+    if (!s) return "";
+    if (/[\u3400-\u9fff\uf900-\ufaff]/.test(s)) return "hanja";
+    if (/[가-힣]/.test(s) && !/[a-zA-Z]/.test(s)) return "ko";
+    if (/^[a-zA-Z][a-zA-Z\s'\-.,!?]*$/.test(s)) return "en";
+    return "";
+  }
+
   function squash(str) {
     return String(str).replace(/\s+/g, "").toLowerCase();
   }
@@ -287,6 +300,7 @@
       wave: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h1.5"/><path d="M9 8.5v7"/><path d="M12 6v12"/><path d="M15 9v6"/><path d="M18 11v2"/></svg>',
       book: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 016.5 3H20v15H6.5A2.5 2.5 0 004 20.5V5.5z"/><path d="M4 20.5A2.5 2.5 0 016.5 18H20"/></svg>',
       trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V5h6v2"/><path d="M6 7l1 13h10l1-13"/></svg>',
+      arrow: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"></path></svg>',
       wiki: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16"/><path d="M6 6l3.5 13L12 10l2.5 9L18 6"/></svg>'
     };
     return paths[name] || "";
@@ -1465,41 +1479,138 @@
     return html;
   }
 
+  /* ---------- 렌더: 한자 어원 이야기 (상형 · 회의 · 지사 · 형성) ---------- */
+  var ETYM_TYPE_HANJA = { "상형자": "象形", "지사자": "指事", "회의자": "會意", "형성자": "形聲" };
+  var FIG_BASE = '<rect x="2" y="2" width="228" height="164" rx="18" fill="#FFFDF7" stroke="#E6DAC2" stroke-width="3"/>';
+  /* 대표 상형·회의 한자의 깔끔한 픽토그램 (232×168) */
+  var ETYM_FIG = {
+    "日": FIG_BASE + '<circle cx="116" cy="84" r="40" fill="#F6C453"/><circle cx="116" cy="84" r="27" fill="#FBE08F"/><g fill="none" stroke="#E8B84B" stroke-width="6" stroke-linecap="round"><path d="M116 20v14"/><path d="M116 134v14"/><path d="M52 84h14"/><path d="M166 84h14"/><path d="M71 39l10 10"/><path d="M151 119l10 10"/><path d="M161 39l-10 10"/><path d="M81 119l-10 10"/></g>',
+    "月": FIG_BASE + '<path d="M138 30a58 58 0 100 108 46 46 0 010-108z" fill="#F6DFA0" stroke="#E0C169" stroke-width="5"/><circle cx="108" cy="64" r="6" fill="#EED07A"/><circle cx="92" cy="94" r="5" fill="#EED07A"/>',
+    "山": FIG_BASE + '<path d="M22 142h188" stroke="#D9CBAE" stroke-width="5" stroke-linecap="round"/><path d="M18 142L76 58l28 42 24-54 56 96z" fill="#B7CFA0" stroke="#7C9C63" stroke-width="5" stroke-linejoin="round"/><path d="M128 46l16 26-24 4-4-14z" fill="#FFFDF7" opacity=".85"/><path d="M76 58l12 18-20 2z" fill="#FFFDF7" opacity=".75"/>',
+    "水": FIG_BASE + '<g fill="none" stroke-linecap="round"><path d="M50 56c18-16 36-16 54 0s36 16 54 0 30-14 36-8" stroke="#7FA9C6" stroke-width="10"/><path d="M38 94c18-16 36-16 54 0s36 16 54 0 36-16 48-4" stroke="#9CC0D8" stroke-width="10"/><path d="M50 132c18-16 36-16 54 0s36 16 54 0 30-14 36-8" stroke="#B7D4E5" stroke-width="10"/></g>',
+    "火": FIG_BASE + '<path d="M116 24c16 28 38 40 38 68 0 24-18 42-38 42s-38-18-38-42c0-16 8-26 16-36 4 12 10 16 16 18-2-18 2-36 6-50z" fill="#E58A4E" stroke="#C2613F" stroke-width="5" stroke-linejoin="round"/><path d="M116 88c8 12 18 16 18 30 0 12-8 20-18 20s-18-8-18-20c0-10 10-16 18-30z" fill="#F8D477"/>',
+    "木": FIG_BASE + '<path d="M116 138V66" stroke="#9C8250" stroke-width="12" stroke-linecap="round"/><path d="M116 98L84 74M116 112l34-24" stroke="#9C8250" stroke-width="8.5" stroke-linecap="round"/><ellipse cx="116" cy="52" rx="30" ry="20" fill="#CBB584"/><ellipse cx="82" cy="66" rx="21" ry="14" fill="#D8C79B"/><ellipse cx="150" cy="74" rx="19" ry="13" fill="#CBB584"/><path d="M34 140h164" stroke="#D9CBAE" stroke-width="5" stroke-linecap="round"/>',
+    "人": FIG_BASE + '<circle cx="122" cy="42" r="14" fill="#C2613F"/><path d="M122 58v46" stroke="#C2613F" stroke-width="12" stroke-linecap="round"/><path d="M122 104l-18 38M122 104l18 38" stroke="#C2613F" stroke-width="10" stroke-linecap="round"/><path d="M122 70l-22 16M122 70l22 16" stroke="#C2613F" stroke-width="9" stroke-linecap="round"/>',
+    "大": FIG_BASE + '<circle cx="116" cy="38" r="14" fill="#C2613F"/><path d="M116 54v48" stroke="#C2613F" stroke-width="12" stroke-linecap="round"/><path d="M116 68L66 84M116 68l50 16" stroke="#C2613F" stroke-width="10" stroke-linecap="round"/><path d="M116 102L80 142M116 102l36 40" stroke="#C2613F" stroke-width="10" stroke-linecap="round"/>',
+    "小": FIG_BASE + '<circle cx="116" cy="90" r="18" fill="#C2613F"/><circle cx="66" cy="64" r="11" fill="#D58C6E"/><circle cx="166" cy="64" r="11" fill="#D58C6E"/>',
+    "口": FIG_BASE + '<rect x="62" y="46" width="108" height="78" rx="24" fill="#F6C9B4" stroke="#C2613F" stroke-width="7"/><path d="M80 100c20 8 52 8 72 0" stroke="#C2613F" stroke-width="5" stroke-linecap="round" fill="none"/>',
+    "目": FIG_BASE + '<path d="M28 84c30-42 146-42 176 0-30 42-146 42-176 0z" fill="#FFFDF7" stroke="#8C7B5A" stroke-width="6"/><circle cx="116" cy="84" r="24" fill="#7C9C63"/><circle cx="116" cy="84" r="10" fill="#3A3122"/><circle cx="107" cy="75" r="5" fill="#FFFDF7"/>',
+    "耳": FIG_BASE + '<path d="M132 34c30 0 48 24 48 54 0 26-12 40-28 48-10 5-14 14-16 22-4 10-16 12-24 4-6-6-6-18 2-26" fill="#F6D9C6" stroke="#C2613F" stroke-width="7" stroke-linecap="round"/><path d="M134 64c14 2 22 14 20 28-2 10-10 16-18 18" fill="none" stroke="#D58C6E" stroke-width="6" stroke-linecap="round"/>',
+    "手": FIG_BASE + '<rect x="72" y="82" width="88" height="56" rx="24" fill="#F6D9C6" stroke="#C2613F" stroke-width="7"/><path d="M84 84V52M104 84V40M124 84V38M144 84V52" stroke="#C2613F" stroke-width="12" stroke-linecap="round"/><path d="M166 100l18-20" stroke="#C2613F" stroke-width="12" stroke-linecap="round"/>',
+    "足": FIG_BASE + '<path d="M92 36v52l-20 34c-6 10 0 22 12 22h76c12 0 20-10 14-20l-18-30V36" fill="#F6D9C6" stroke="#C2613F" stroke-width="7" stroke-linejoin="round"/><path d="M84 126h80" stroke="#D58C6E" stroke-width="5" stroke-linecap="round"/>',
+    "女": FIG_BASE + '<circle cx="116" cy="44" r="14" fill="#C2613F"/><path d="M116 60c-22 8-34 30-28 52 6 20 28 28 46 18 12-6 16-18 10-28l-20-24" fill="#F6D9C6" stroke="#C2613F" stroke-width="7" stroke-linejoin="round"/><path d="M104 84l-28 44M128 84l22 44" stroke="#C2613F" stroke-width="9" stroke-linecap="round"/>',
+    "子": FIG_BASE + '<circle cx="116" cy="46" r="15" fill="#C2613F"/><path d="M116 62v40" stroke="#C2613F" stroke-width="10" stroke-linecap="round"/><path d="M84 72c14 10 50 10 64 0" stroke="#C2613F" stroke-width="9" stroke-linecap="round" fill="none"/><path d="M116 102l-16 38M116 102l16 38" stroke="#C2613F" stroke-width="9" stroke-linecap="round"/><path d="M78 140h76" stroke="#D9CBAE" stroke-width="5" stroke-linecap="round"/>',
+    "門": FIG_BASE + '<rect x="46" y="30" width="140" height="108" rx="8" fill="#FFFDF7" stroke="#9C8250" stroke-width="8"/><path d="M116 30v108" stroke="#9C8250" stroke-width="8"/><rect x="58" y="44" width="46" height="80" rx="4" fill="#F4E9D2" stroke="#CBB584" stroke-width="4"/><rect x="128" y="44" width="46" height="80" rx="4" fill="#F4E9D2" stroke="#CBB584" stroke-width="4"/><circle cx="100" cy="88" r="4" fill="#9C8250"/><circle cx="132" cy="88" r="4" fill="#9C8250"/><path d="M32 140h168" stroke="#D9CBAE" stroke-width="5" stroke-linecap="round"/>',
+    "雨": FIG_BASE + '<path d="M66 78a30 30 0 016-58 38 38 0 0172 8 26 26 0 0112 50z" fill="#DCEBF5" stroke="#7FA9C6" stroke-width="6" stroke-linejoin="round"/><g fill="none" stroke="#7FA9C6" stroke-width="7" stroke-linecap="round"><path d="M76 98v20"/><path d="M106 98v24"/><path d="M136 98v20"/><path d="M166 98v24"/></g>',
+    "川": FIG_BASE + '<g fill="none" stroke="#7FA9C6" stroke-width="10" stroke-linecap="round"><path d="M74 32c10 24 10 76 0 104"/><path d="M118 28c10 26 10 82 0 112"/><path d="M160 34c8 22 8 74 0 100"/></g>',
+    "土": FIG_BASE + '<path d="M40 140h152" stroke="#D9CBAE" stroke-width="5" stroke-linecap="round"/><path d="M58 140c0-38 26-64 58-64s58 26 58 64z" fill="#D8C79B" stroke="#9C8250" stroke-width="6" stroke-linejoin="round"/><path d="M116 76v64" stroke="#9C8250" stroke-width="5" opacity=".45"/>',
+    "田": FIG_BASE + '<rect x="56" y="40" width="120" height="92" rx="8" fill="#E3EDD3" stroke="#7C9C63" stroke-width="7"/><path d="M116 40v92M56 86h120" stroke="#7C9C63" stroke-width="6"/><circle cx="86" cy="64" r="6" fill="#B7CFA0"/><circle cx="146" cy="108" r="6" fill="#B7CFA0"/>',
+    "米": FIG_BASE + '<g fill="#F3DFAE" stroke="#C9A96A" stroke-width="4"><ellipse cx="116" cy="42" rx="10" ry="18"/><ellipse cx="116" cy="126" rx="10" ry="18"/><ellipse cx="68" cy="64" rx="18" ry="10" transform="rotate(-35 68 64)"/><ellipse cx="164" cy="104" rx="18" ry="10" transform="rotate(-35 164 104)"/><ellipse cx="164" cy="64" rx="18" ry="10" transform="rotate(35 164 64)"/><ellipse cx="68" cy="104" rx="18" ry="10" transform="rotate(35 68 104)"/></g>',
+    "魚": FIG_BASE + '<path d="M44 84c28-36 90-36 118 0-28 36-90 36-118 0z" fill="#9CC0D8" stroke="#35607D" stroke-width="6"/><path d="M162 84l36-26v52z" fill="#9CC0D8" stroke="#35607D" stroke-width="6" stroke-linejoin="round"/><circle cx="76" cy="78" r="6" fill="#35607D"/><path d="M96 84c8 6 20 6 28 0" stroke="#35607D" stroke-width="5" stroke-linecap="round" fill="none"/>',
+    "馬": FIG_BASE + '<path d="M46 134c8-30 20-52 40-58l18-20c8-8 18-10 26-4l-6 18 22 10c18 8 28 26 30 54h-22l-6-22-48 4-12 22H46z" fill="#CBB584" stroke="#8B6B45" stroke-width="6" stroke-linejoin="round"/><circle cx="122" cy="48" r="4" fill="#3A3122"/><path d="M60 132l6-26M176 132l-6-26" stroke="#8B6B45" stroke-width="6" stroke-linecap="round"/>',
+    "牛": FIG_BASE + '<path d="M64 42c10 0 22 12 26 28M168 42c-10 0-22 12-26 28" fill="none" stroke="#9C8250" stroke-width="8" stroke-linecap="round"/><path d="M74 72c0-18 18-30 42-30s42 12 42 30v44c0 18-18 30-42 30s-42-12-42-30z" fill="#D8C79B" stroke="#9C8250" stroke-width="6"/><circle cx="98" cy="84" r="6" fill="#3A3122"/><circle cx="134" cy="84" r="6" fill="#3A3122"/><ellipse cx="116" cy="112" rx="20" ry="12" fill="#F8E8CC" stroke="#9C8250" stroke-width="4"/><circle cx="106" cy="112" r="3" fill="#9C8250"/><circle cx="126" cy="112" r="3" fill="#9C8250"/>',
+    "石": FIG_BASE + '<path d="M46 136l24-66 40-24 46 18 30 72z" fill="#D8D3C6" stroke="#8E8778" stroke-width="6" stroke-linejoin="round"/><path d="M96 96l22 18 26-14" stroke="#8E8778" stroke-width="5" stroke-linecap="round" fill="none"/><path d="M34 138h164" stroke="#D9CBAE" stroke-width="5" stroke-linecap="round"/>',
+    "心": FIG_BASE + '<path d="M116 138C78 112 56 92 56 68c0-18 14-30 30-30 12 0 22 6 30 18 8-12 18-18 30-18 16 0 30 12 30 30 0 24-22 44-60 70z" fill="#F3B5A2" stroke="#C2613F" stroke-width="6" stroke-linejoin="round"/><path d="M84 62c10-10 26-10 36 2" stroke="#FBE0D6" stroke-width="6" stroke-linecap="round" fill="none"/>',
+    "刀": FIG_BASE + '<path d="M58 44h112c0 38-18 66-48 78l-30 14-24-26c26-12 40-32 44-66H58z" fill="#DCD8CE" stroke="#7C7568" stroke-width="6" stroke-linejoin="round"/><path d="M88 110l-20 32" stroke="#9C8250" stroke-width="10" stroke-linecap="round"/>',
+    "力": FIG_BASE + '<path d="M92 38l42 12c26 8 40 32 34 60l-8 34" fill="none" stroke="#C2613F" stroke-width="12" stroke-linecap="round"/><path d="M92 38l-16 58c-6 22 8 42 32 42h60" fill="none" stroke="#C2613F" stroke-width="12" stroke-linecap="round"/>',
+    "車": FIG_BASE + '<rect x="64" y="54" width="104" height="46" rx="8" fill="#D8C79B" stroke="#9C8250" stroke-width="6"/><path d="M116 34v20M32 138h168" stroke="#9C8250" stroke-width="6" stroke-linecap="round" fill="none"/><circle cx="78" cy="118" r="20" fill="#FFFDF7" stroke="#9C8250" stroke-width="7"/><circle cx="154" cy="118" r="20" fill="#FFFDF7" stroke="#9C8250" stroke-width="7"/><path d="M78 118h76" stroke="#9C8250" stroke-width="5"/>',
+    "休": FIG_BASE + '<path d="M30 142H204" stroke="#D9CBAE" stroke-width="4" stroke-linecap="round"/><path d="M156 141V72" stroke="#9C8250" stroke-width="11" stroke-linecap="round"/><path d="M156 98L126 76M156 112l30-22" stroke="#9C8250" stroke-width="8" stroke-linecap="round"/><ellipse cx="156" cy="54" rx="29" ry="19" fill="#CBB584"/><ellipse cx="124" cy="65" rx="20" ry="14" fill="#D8C79B"/><ellipse cx="189" cy="75" rx="18" ry="13" fill="#CBB584"/><circle cx="78" cy="66" r="13" fill="#C2613F"/><path d="M82 83l28 27" stroke="#C2613F" stroke-width="11" stroke-linecap="round"/><path d="M110 110L86 139M110 110l22 29" stroke="#C2613F" stroke-width="9.5" stroke-linecap="round"/><path d="M95 93l35 6" stroke="#C2613F" stroke-width="8.5" stroke-linecap="round"/>',
+    "明": FIG_BASE + '<circle cx="76" cy="84" r="34" fill="#F6C453"/><circle cx="76" cy="84" r="22" fill="#FBE08F"/><path d="M160 36a48 48 0 100 96 36 36 0 010-96z" fill="#F6DFA0" stroke="#E0C169" stroke-width="5"/>',
+    "前": FIG_BASE + '<path d="M34 140h164" stroke="#D9CBAE" stroke-width="5" stroke-linecap="round"/><path d="M40 114c24 26 112 26 136 0l-11-13H51z" fill="#D8C79B" stroke="#9C8250" stroke-width="6" stroke-linejoin="round"/><path d="M106 36v36M88 56h36M88 56v18M124 56v18M72 98h68" fill="none" stroke="#C2613F" stroke-width="8" stroke-linecap="round"/><path d="M154 46h26c0 20-8 34-24 40l-10 4-8-12c12-6 18-16 18-32z" fill="#DCD8CE" stroke="#7C7568" stroke-width="5" stroke-linejoin="round"/>',
+    "林": FIG_BASE + '<path d="M30 140h172" stroke="#D9CBAE" stroke-width="5" stroke-linecap="round"/><g><path d="M78 136V78" stroke="#9C8250" stroke-width="9" stroke-linecap="round"/><ellipse cx="78" cy="60" rx="24" ry="17" fill="#CBB584"/><ellipse cx="52" cy="74" rx="15" ry="11" fill="#D8C79B"/><ellipse cx="104" cy="78" rx="15" ry="11" fill="#CBB584"/></g><g><path d="M154 136V90" stroke="#9C8250" stroke-width="9" stroke-linecap="round"/><ellipse cx="154" cy="72" rx="24" ry="17" fill="#CBB584"/><ellipse cx="128" cy="86" rx="15" ry="11" fill="#D8C79B"/><ellipse cx="180" cy="88" rx="15" ry="11" fill="#CBB584"/></g>',
+    "男": FIG_BASE + '<rect x="44" y="42" width="90" height="84" rx="8" fill="#E3EDD3" stroke="#7C9C63" stroke-width="6"/><path d="M89 42v84M44 84h90" stroke="#7C9C63" stroke-width="5"/><path d="M148 58c16 6 28 16 30 34l4 44" fill="none" stroke="#C2613F" stroke-width="10" stroke-linecap="round"/><path d="M148 58l-14 46c-6 22 8 40 32 40h34" fill="none" stroke="#C2613F" stroke-width="10" stroke-linecap="round"/><path d="M40 140h152" stroke="#D9CBAE" stroke-width="5" stroke-linecap="round"/>',
+    "家": FIG_BASE + '<path d="M116 28L24 86h184z" fill="#F3B5A2" stroke="#C2613F" stroke-width="6" stroke-linejoin="round"/><rect x="42" y="86" width="148" height="58" rx="6" fill="#FFFDF7" stroke="#C2613F" stroke-width="6"/><path d="M84 118c8-16 24-22 38-18 10 3 18 10 22 18 6-2 12-2 16 2-8 12-22 18-36 18h-28c-6 0-10-6-8-12z" fill="#F6D9C6" stroke="#9C8250" stroke-width="5" stroke-linejoin="round"/><circle cx="112" cy="114" r="3" fill="#3A3122"/><path d="M126 128v10M118 128v10" stroke="#9C8250" stroke-width="5" stroke-linecap="round"/>',
+    "安": FIG_BASE + '<path d="M116 26L26 84h180z" fill="#FBE9BE" stroke="#C9A24A" stroke-width="6" stroke-linejoin="round"/><rect x="48" y="84" width="136" height="58" rx="6" fill="#FFFDF7" stroke="#C9A24A" stroke-width="6"/><circle cx="116" cy="94" r="10" fill="#C2613F"/><path d="M116 106c-16 6-24 20-20 36 4 14 20 20 34 12 10-6 12-16 8-24l-14-16" fill="#F6D9C6" stroke="#C2613F" stroke-width="5" stroke-linejoin="round"/>',
+    "字": FIG_BASE + '<path d="M116 26L26 84h180z" fill="#E3F0F8" stroke="#7FA9C6" stroke-width="6" stroke-linejoin="round"/><rect x="48" y="84" width="136" height="58" rx="6" fill="#FFFDF7" stroke="#7FA9C6" stroke-width="6"/><circle cx="116" cy="98" r="10" fill="#35607D"/><path d="M116 110v36" stroke="#35607D" stroke-width="7" stroke-linecap="round"/><path d="M92 116c12 8 36 8 48 0" stroke="#35607D" stroke-width="6" stroke-linecap="round" fill="none"/><path d="M116 130l-12 14M116 130l12 14" stroke="#35607D" stroke-width="6" stroke-linecap="round"/>'
+  };
+
+  function etymStoryHtml(text) {
+    return escapeHtml(text).replace(/([\u3400-\u9fff\uf900-\ufaff]+)/g, '<b class="hanja">$1</b>');
+  }
+
+  function etymPartsHome(et, h) {
+    var html = et.parts.map(function (p) {
+      return '<span class="eq-token"><b class="hanja">' + escapeHtml(p[0]) + '</b><em>' + escapeHtml(p[1]) + '</em></span>';
+    }).join('<span class="eq-op">+</span>');
+    var res;
+    if (et.eq) res = '<span class="eq-mean">' + escapeHtml(et.eq) + '</span>';
+    else res = '<span class="eq-mean"><b class="hanja">' + escapeHtml(h.c) + '</b> ' + escapeHtml(h.h + ' ' + h.e) + '</span>';
+    if (html) html += '<span class="eq-op">=</span>';
+    return html + res;
+  }
+
+  function renderEtymHome(h) {
+    var et = h.etymology;
+    if (!et) return "";
+    var fig = ETYM_FIG[h.c];
+    return '<span class="origin-box' + (fig ? ' has-fig' : '') + '">' +
+      (fig ? '<span class="origin-fig" aria-hidden="true"><svg viewBox="0 0 232 168">' + fig + '</svg></span>' : '') +
+      '<span class="origin-body">' +
+      '<span class="eq-row">' + etymPartsHome(et, h) + '</span>' +
+      '<span class="origin-line"><span class="origin-tag">' + escapeHtml(et.type) + '</span>' +
+      '<span class="origin-story">' + etymStoryHtml(et.story) + '</span></span>' +
+      '</span></span>';
+  }
+
+  function renderEtymBig(et, h) {
+    var fig = ETYM_FIG[h.c];
+    var parts = et.parts.map(function (p, i) {
+      return (i ? '<span class="f-op">+</span>' : '') +
+        '<span class="f-tok"><b class="hanja">' + escapeHtml(p[0]) + '</b> ' + escapeHtml(p[1]) + '</span>';
+    }).join("");
+    var formula = '<div class="ety-formula" aria-label="어원 구성 식">' + parts +
+      (parts ? '<span class="f-op">=</span>' : '') +
+      '<span class="f-tok result"><b class="hanja">' + escapeHtml(h.c) + '</b> ' + escapeHtml(h.h + ' ' + h.e) + '</span></div>';
+    var story = String(et.story || "");
+    var cut = story.indexOf(". ");
+    var lead = story, sub = "";
+    if (cut > 0) { lead = story.slice(0, cut + 1); sub = story.slice(cut + 2); }
+    var tag = et.type + (ETYM_TYPE_HANJA[et.type] ? ' · ' + ETYM_TYPE_HANJA[et.type] : '');
+    return '<section class="ety-big' + (fig ? ' has-fig' : '') + '" aria-label="어원 이야기">' +
+      (fig ? '<div class="ety-fig-big" aria-hidden="true"><svg viewBox="0 0 232 168">' + fig + '</svg></div>' : '') +
+      '<div class="ety-text">' +
+      '<div class="ety-top"><span class="ety-tag">' + escapeHtml(tag) + '</span><h3>어원 이야기</h3></div>' +
+      '<p class="ety-lead">' + etymStoryHtml(lead) + '</p>' +
+      (sub ? '<p class="ety-sub">' + etymStoryHtml(sub) + '</p>' : '') +
+      formula + '</div></section>';
+  }
+
   /* ---------- 렌더: 한자 카드 ---------- */
   function renderHanjaEntry(h) {
     var words = (h.w || []).slice(0, 5);
     var sub = h.h + " " + h.e + " · 부수 " + h.r + " · " + h.s + "획" + (h.g ? " · " + h.g : "");
     var alt = (h.alt || []).filter(function (a) { return a[1] !== h.e || a[0] !== h.h; });
 
-    var html = '<article class="entry hanja-entry">';
-    html += '<div class="hanja-tile"><span class="hanja-char">' + escapeHtml(h.c) + "</span></div>";
-    html += '<div class="hanja-side">';
-    html += '<div class="entry-top"><div class="entry-title-wrap">';
-    html += '<div class="hun-eum"><span class="hun">' + escapeHtml(h.h) + "</span> <span class=\"eum\">" + escapeHtml(h.e) + "</span>";
+    var html = '<article class="hcard">';
+    html += '<div class="hcard-top">';
+    html += '<div class="h-tile hanja">' + escapeHtml(h.c) + "</div>";
+    html += '<div class="h-info">';
+    html += '<div class="h-huneum"><span class="hun">' + escapeHtml(h.h) + '</span> <span class="eum">' + escapeHtml(h.e) + '</span><span class="eum-mark">[' + escapeHtml(h.e) + ']</span>';
     alt.forEach(function (a) {
       html += '<span class="alt">' + escapeHtml(a[0] + " " + a[1]) + "</span>";
     });
+    html += '<button class="speak-chip" type="button" data-speak="' + escapeHtml(h.h + " " + h.e) + '" data-lang="ko" data-audio="" aria-label="' + escapeHtml(h.h + " " + h.e) + ' 발음 듣기">' + icon("wave") + '<span>발음 듣기</span></button>';
     html += "</div>";
-    html += "</div>";
-    html += '<button class="icon-btn speak-btn speak-sm ko-speak" type="button" data-speak="' + escapeHtml(h.h + " " + h.e) + '" data-lang="ko" data-audio="" aria-label="' + escapeHtml(h.h + " " + h.e) + ' 읽어 주기">' + icon("wave") + "</button>";
-    html += starButton("hanja", h.c, h.c, sub, h.c);
-    html += "</div>";
-
-    html += '<div class="hanja-meta">';
-    html += '<span class="meta-chip">부수 <span class="hanja-mini">' + escapeHtml(h.r) + "</span> <b>" + escapeHtml(h.rn || "") + "</b></span>";
+    html += '<div class="h-meta">';
+    html += '<span class="meta-chip">부수 <b class="hanja">' + escapeHtml(h.r) + "</b> " + escapeHtml(h.rn || "") + "</span>";
     html += '<span class="meta-chip">총 <b>' + escapeHtml(h.s) + "</b>획</span>";
     if (h.g) html += '<span class="meta-chip grade">' + escapeHtml(h.g) + "</span>";
     html += "</div>";
+    html += "</div>";
+    html += starButton("hanja", h.c, h.c, sub, h.c);
+    html += "</div>";
+
+    if (h.etymology) html += renderEtymBig(h.etymology, h);
 
     if (words.length) {
-      html += '<div class="field" style="margin-top:16px"><div class="field-label">이 글자가 들어간 낱말</div><div class="word-list">';
+      html += '<div class="h-words"><div class="words-label">이 글자가 들어간 낱말</div><div class="word-pills">';
       words.forEach(function (w) {
-        html += '<button class="word-pill" type="button" data-search="' + escapeHtml(w) + '">' + escapeHtml(w) + "</button>";
+        html += '<button class="pill" type="button" data-search="' + escapeHtml(w) + '">' + escapeHtml(w) + "</button>";
       });
       html += "</div></div>";
     }
 
-    html += "</div></article>";
+    html += "</article>";
     return html;
   }
 
@@ -1510,6 +1621,11 @@
     if (!q) return;
 
     state.query = q;
+    /* 탭과 상관없이 입력 문자열에 맞는 언어 사전으로 자동 전환한다.
+       예) 국어 탭에서 fun → 영어 탭, 영어 탭에서 사과·休 → 국어·한자 탭.
+       홈(전체, all)은 그대로 전체 결과를 보여 준다. */
+    var lang = detectLang(q);
+    if (lang && state.tab !== "all" && state.tab !== lang) setTab(lang);
     state.liveKo = null;
     state.liveEn = null;
     state.liveStdict = null;
@@ -1532,7 +1648,7 @@
 
     var koResults = tab === "all" || tab === "ko" ? searchKorean(q) : [];
     var enResults = tab === "all" || tab === "en" ? searchEnglish(q) : [];
-    var hanjaResults = tab === "all" || tab === "hanja" ? searchHanja(q) : [];
+    var hanjaResults = tab === "all" || tab === "hanja" || (tab === "ko" && lang === "ko") ? searchHanja(q) : [];
 
     /* 사자성어·속담만 결과로 나오는 낱말이면 위키낱말사전을 찾지 않는다.
        낱말(사랑·좋다…)을 찾았는데 속담이 함께 보일 뿐인 경우에는 실시간 보강을 받는다. */
@@ -1657,7 +1773,7 @@
     }
 
     /* 한자 */
-    var showHanja = state.tab === "hanja" || (state.tab === "all" && hanja.length > 0);
+    var showHanja = state.tab === "hanja" || (state.tab === "all" && hanja.length > 0) || (state.tab === "ko" && hanja.length > 0);
     if (showHanja) {
       var hInner = "";
       if (hanja.length) {
@@ -1718,13 +1834,13 @@
   function dailyCardMarkup(entry) {
     if (!entry) return "";
     var isIdiom = entry.kind === "idiom";
-    return '<button class="daily-card ' + entry.kind + '" type="button" data-daily="' + escapeHtml(entry.w) + '" aria-expanded="false">' +
-      '<span class="daily-kind ' + entry.kind + '">' + (KIND_LABEL[entry.kind] || "") + "</span>" +
-      '<span class="daily-word">' + escapeHtml(entry.w) + "</span>" +
-      (isIdiom && entry.h ? '<span class="daily-hanja hanja-mini">' + escapeHtml(entry.h) + "</span>" : "") +
-      '<span class="daily-def">' + escapeHtml(firstSentence(entry.def, 70)) + "</span>" +
-      '<span class="daily-when">' + escapeHtml(shortUsage(entry.usage)) + "</span>" +
-      '<span class="daily-more">유래 · 예문 보기 →</span></button>';
+    return '<button class="dcard ' + entry.kind + '" type="button" data-daily="' + escapeHtml(entry.w) + '" aria-expanded="false">' +
+      '<span class="dc-top"><span class="type-badge ' + entry.kind + '">' + (KIND_LABEL[entry.kind] || "") + '</span>' +
+      (isIdiom && entry.h ? '<span class="dc-origin hanja">' + escapeHtml(entry.h) + '</span>' : '') + '</span>' +
+      '<span class="dc-title">' + escapeHtml(entry.w) + '</span>' +
+      '<span class="dc-def">' + escapeHtml(firstSentence(entry.def, 70)) + '</span>' +
+      '<span class="dc-when"><span class="when-label">이럴 때 써요</span>' + escapeHtml(shortUsage(entry.usage)) + '</span>' +
+      '<span class="dc-foot">유래 · 예문 보기 ' + icon("arrow") + '</span></button>';
   }
 
   function renderDaily() {
@@ -1770,29 +1886,44 @@
 
     var ko = pick(KO_WORDS.filter(function (e) { return e.kind !== "idiom" && e.kind !== "proverb"; }), 1) || pick(KO_WORDS, 1);
     var en = pick(EN_WORDS, 2);
-    var hanja = pick(HANJA, 3);
+    /* 오늘의 한자는 어원 데이터가 있는 글자에서 고른다 */
+    var hanjaPool = HANJA.filter(function (h) { return !!h.etymology; });
+    var hanja = pick(hanjaPool.length ? hanjaPool : HANJA, 3);
 
     var cards = [];
     if (ko) {
-      cards.push('<button class="today-card ko" type="button" data-search="' + escapeHtml(ko.w) + '" data-tab="ko">' +
-        '<span class="today-type ko">국어</span>' +
-        '<span class="today-word">' + escapeHtml(ko.w) + "</span>" +
-        '<span class="today-meaning">' + escapeHtml(firstSentence(ko.def, 62)) + "</span>" +
-        '<span class="today-arrow">뜻 보기 →</span></button>');
+      cards.push('<button class="tcard ko" type="button" data-search="' + escapeHtml(ko.w) + '" data-tab="ko">' +
+        '<span class="tc-top"><span class="type-badge ko">국어</span>' +
+        (ko.h ? '<span class="tc-origin hanja">' + escapeHtml(ko.h) + '</span>' : '') + '</span>' +
+        '<span class="tc-word">' + escapeHtml(ko.w) + '</span>' +
+        (ko.p ? '<span class="tc-meta">' + escapeHtml(ko.p) + '</span>' : '') +
+        '<span class="tc-def">' + escapeHtml(firstSentence(ko.def, 72)) + '</span>' +
+        (ko.ex ? '<span class="tc-ex"><span class="ex-label">예문</span>' + escapeHtml(ko.ex) + '</span>' : '') +
+        '<span class="tc-foot">뜻 보기 ' + icon("arrow") + '</span></button>');
     }
     if (en) {
-      cards.push('<button class="today-card en" type="button" data-search="' + escapeHtml(en.w) + '" data-tab="en">' +
-        '<span class="today-type en">영어</span>' +
-        '<span class="today-word">' + escapeHtml(en.w) + "</span>" +
-        '<span class="today-meaning">' + escapeHtml((en.ko || []).slice(0, 3).join(", ")) + "</span>" +
-        '<span class="today-arrow">뜻 보기 →</span></button>');
+      var meansHtml = (en.senses || []).slice(0, 2).map(function (s) {
+        if (!s.means || !s.means.length) return "";
+        return '<span class="en-mean"><span class="pos">' + escapeHtml(s.pos) + '</span> ' + escapeHtml(s.means.slice(0, 2).join(", ")) + '</span>';
+      }).join("");
+      var ex0 = en.ex && en.ex[0];
+      cards.push('<button class="tcard en" type="button" data-search="' + escapeHtml(en.w) + '" data-tab="en">' +
+        '<span class="tc-top"><span class="type-badge en">영어</span>' +
+        (en.ph ? '<span class="tc-ipa">' + escapeHtml(en.ph) + '</span>' : '') + '</span>' +
+        '<span class="tc-word en-word">' + escapeHtml(en.w) + '</span>' +
+        meansHtml +
+        (ex0 ? '<span class="tc-ex en-ex"><span class="ex-label">예문</span>' + escapeHtml(ex0[0]) + (ex0[1] ? '<em>' + escapeHtml(ex0[1]) + '</em>' : '') + '</span>' : '') +
+        '<span class="tc-foot">뜻 보기 ' + icon("arrow") + '</span></button>');
     }
     if (hanja) {
-      cards.push('<button class="today-card hanja" type="button" data-search="' + escapeHtml(hanja.c) + '" data-tab="hanja">' +
-        '<span class="today-type hanja">한자</span>' +
-        '<span class="today-word hanja-big">' + escapeHtml(hanja.c) + "</span>" +
-        '<span class="today-meaning">' + escapeHtml(hanja.h + " " + hanja.e) + " · " + escapeHtml(hanja.g || "") + "</span>" +
-        '<span class="today-arrow">낱말 보기 →</span></button>');
+      cards.push('<button class="tcard hanja" type="button" data-search="' + escapeHtml(hanja.c) + '" data-tab="hanja" aria-label="한자 ' + escapeHtml(hanja.h + ' ' + hanja.e) + ' 어원과 낱말 보기">' +
+        '<span class="tc-top"><span class="type-badge hanja">한자</span>' +
+        '<span class="tc-grade">' + escapeHtml((hanja.g ? hanja.g + ' · ' : '') + '총 ' + hanja.s + '획') + '</span></span>' +
+        '<span class="hanja-main"><span class="hanja-tile hanja">' + escapeHtml(hanja.c) + '</span>' +
+        '<span class="hanja-info"><span class="hun-eum"><span class="hun">' + escapeHtml(hanja.h) + '</span> <span class="eum">' + escapeHtml(hanja.e) + '</span></span>' +
+        '<span class="hanja-sub">부수 <b class="hanja">' + escapeHtml(hanja.r) + '</b> ' + escapeHtml(hanja.rn || '') + '</span></span></span>' +
+        renderEtymHome(hanja) +
+        '<span class="tc-foot hanja-foot">낱말 보기 ' + icon("arrow") + '</span></button>');
     }
     el.todayGrid.innerHTML = cards.join("");
 
@@ -1872,11 +2003,14 @@
   /* ---------- 화면 전환 ---------- */
   function setTab(tab) {
     state.tab = tab;
-    $$(".tab", el.tabs).forEach(function (b) {
-      var on = b.getAttribute("data-tab") === tab;
-      b.classList.toggle("is-active", on);
-      b.setAttribute("aria-current", on ? "true" : "false");
-    });
+    if (el.menu) {
+      $$(".menu-item", el.menu).forEach(function (b) {
+        var on = b.getAttribute("data-tab") === tab;
+        b.classList.toggle("is-active", on);
+        if (on) b.setAttribute("aria-current", "page");
+        else b.removeAttribute("aria-current");
+      });
+    }
     saveView();
   }
 
@@ -1922,7 +2056,7 @@
 
   function closeReview() {
     el.modal.hidden = true;
-    if (!el.settingsModal || el.settingsModal.hidden) document.body.style.overflow = "";
+    if ((!el.settingsModal || el.settingsModal.hidden) && (!el.helpModal || el.helpModal.hidden)) document.body.style.overflow = "";
   }
 
   /* ---------- 설정 모달 (표준국어대사전 연결) ---------- */
@@ -1963,7 +2097,7 @@
   function closeSettings() {
     if (!el.settingsModal) return;
     el.settingsModal.hidden = true;
-    if (el.modal.hidden) document.body.style.overflow = "";
+    if (el.modal.hidden && (!el.helpModal || el.helpModal.hidden)) document.body.style.overflow = "";
   }
 
   function runStdictTest() {
@@ -2169,13 +2303,18 @@
     el.input.blur();
   });
 
-  el.tabs.addEventListener("click", function (e) {
-    var btn = e.target.closest(".tab");
+  el.menu.addEventListener("click", function (e) {
+    var btn = e.target.closest(".menu-item");
     if (!btn) return;
     var tab = btn.getAttribute("data-tab");
     if (tab === "book") {
       setTab("book");
       showBook();
+      return;
+    }
+    if (tab === "all") {
+      setTab("all");
+      showHome();
       return;
     }
     setTab(tab);
@@ -2185,6 +2324,11 @@
       if (state.query) runSearch(state.query, { remember: false });
       else showHome();
     }
+  });
+
+  if (el.brandHome) el.brandHome.addEventListener("click", function () {
+    setTab("all");
+    showHome();
   });
 
   el.resultBody.addEventListener("click", onBodyClick);
@@ -2235,6 +2379,13 @@
       return;
     }
 
+    var tabLink = e.target.closest("[data-tab-link]");
+    if (tabLink) {
+      var linkTab = tabLink.getAttribute("data-tab-link");
+      if (linkTab === "book") { setTab("book"); showBook(); }
+      return;
+    }
+
     var searchBtn = e.target.closest("[data-search]");
     if (searchBtn) {
       var q = searchBtn.getAttribute("data-search");
@@ -2278,6 +2429,22 @@
   $$("[data-close-modal]").forEach(function (n) { n.addEventListener("click", closeReview); });
 
   if (el.settingsBtn) el.settingsBtn.addEventListener("click", openSettings);
+
+  /* ---------- 사용법 · 출처 모달 (? 버튼) ---------- */
+  function openHelp() {
+    if (!el.helpModal) return;
+    el.helpModal.hidden = false;
+    document.body.classList.add("help-open");
+    document.body.style.overflow = "hidden";
+  }
+  function closeHelp() {
+    if (!el.helpModal || el.helpModal.hidden) return;
+    el.helpModal.hidden = true;
+    document.body.classList.remove("help-open");
+    if (el.modal.hidden && (!el.settingsModal || el.settingsModal.hidden)) document.body.style.overflow = "";
+  }
+  if (el.helpBtn) el.helpBtn.addEventListener("click", openHelp);
+  $$("[data-help-close]").forEach(function (n) { n.addEventListener("click", closeHelp); });
   if (el.stdictTest) el.stdictTest.addEventListener("click", runStdictTest);
   if (el.stdictSave) el.stdictSave.addEventListener("click", saveStdictFromSettings);
   if (el.stdictShare) el.stdictShare.addEventListener("click", copyStdictShareLink);
@@ -2292,12 +2459,14 @@
 
   document.addEventListener("keydown", function (e) {
     var settingsOpen = el.settingsModal && !el.settingsModal.hidden;
+    var helpOpen = el.helpModal && !el.helpModal.hidden;
+    if (e.key === "Escape" && helpOpen) { closeHelp(); return; }
     if (e.key === "Escape" && settingsOpen) { closeSettings(); return; }
     if (e.key === "Escape" && !el.modal.hidden) closeReview();
     if (!el.modal.hidden && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
       moveReview(e.key === "ArrowRight" ? 1 : -1);
     }
-    if (e.key === "/" && document.activeElement !== el.input && el.modal.hidden && !settingsOpen) {
+    if (e.key === "/" && document.activeElement !== el.input && el.modal.hidden && !settingsOpen && !helpOpen) {
       e.preventDefault();
       el.input.focus();
     }
