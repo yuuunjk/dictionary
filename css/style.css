@@ -155,7 +155,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
   font-size: 11.5px; font-weight: 700; line-height: 1;
 }
 
-.search-form { flex: 1 1 320px; min-width: 240px; max-width: 420px; margin-left: 4px; }
+.search-form { position: relative; flex: 1 1 320px; min-width: 240px; max-width: 420px; margin-left: 4px; }
 .search-box {
   display: flex; align-items: center; gap: 7px;
   height: 50px;
@@ -194,6 +194,17 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
   background: #F7F0DF; color: var(--ink-3);
 }
 .search-clear svg { width: 14px; height: 14px; }
+.search-hw {
+  flex: none; width: 34px; height: 34px;
+  display: grid; place-items: center;
+  padding: 0; border: 1.5px solid #EADDBF; border-radius: 12px;
+  background: #FFF9E8; color: var(--ink-2);
+  font-size: 15px; line-height: 1;
+  transition: background .14s, border-color .14s, transform .1s;
+}
+.search-hw:hover { background: #FFF1C9; border-color: #E2C57A; }
+.search-hw:active { transform: translateY(1px); }
+.search-hw.is-active { background: linear-gradient(180deg, #F9DE8B 0%, #F3CA5F 100%); border-color: #E0B44C; }
 .search-go {
   flex: none; height: 38px; padding: 0 19px;
   border: 0; border-radius: 14px;
@@ -208,20 +219,20 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 
 .help-btn {
   flex: none;
-  width: 42px; height: 42px;
+  width: 36px; height: 36px;
   display: grid; place-items: center;
   border: 1.5px solid #C6DBE9;
   border-radius: 50%;
   background: #E8F2F9;
   color: #35607D;
-  font-size: 20px; font-weight: 700; line-height: 1;
+  font-size: 17.5px; font-weight: 700; line-height: 1;
   padding-bottom: 2px;
   transition: background .14s, border-color .14s;
 }
 .help-btn:hover { background: #D9EAF5; border-color: #A9C9DD; }
 
 .settings-btn {
-  flex: none; position: relative;
+  flex: none; position: relative; margin-left: auto;
   width: 42px; height: 42px;
   display: grid; place-items: center;
   border: 1.5px solid var(--line);
@@ -241,6 +252,70 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
   background: #3E8E5E;
   box-shadow: 0 0 0 2px #FFFDF7;
 }
+
+/* ---------- 한자 손글씨 패드 ---------- */
+.hw-panel {
+  position: absolute; top: calc(100% + 10px); left: 0; width: 100%; min-width: 292px;
+  z-index: 60; padding: 13px 14px 13px;
+  background: #FFFEF9; border: 1.5px solid #EADDBF; border-radius: 22px;
+  box-shadow: 0 2px 0 rgba(180, 150, 90, .10), 0 16px 36px rgba(90, 70, 30, .18);
+  animation: hwDrop .16s ease both;
+}
+@keyframes hwDrop { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: none; } }
+.hw-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.hw-title { display: inline-flex; align-items: center; gap: 6px; font-size: 14.5px; font-weight: 700; color: var(--ink); }
+.hw-title-icon { font-size: 14px; line-height: 1; }
+.hw-x {
+  flex: none; width: 28px; height: 28px; padding: 0;
+  display: grid; place-items: center;
+  border: 0; border-radius: 50%; background: #F7F0DF; color: var(--ink-3);
+}
+.hw-x:hover { background: #F0E6CE; color: var(--ink-2); }
+.hw-x svg { width: 13px; height: 13px; }
+.hw-cands {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: repeat(2, 54px); gap: 6px;
+  height: 114px; margin-bottom: 9px;
+}
+.hw-empty {
+  grid-column: 1 / -1; grid-row: 1 / span 2; display: flex; align-items: center; justify-content: center;
+  height: 114px; padding: 8px 10px; text-align: center;
+  border: 1.5px dashed #E6D6B4; border-radius: 14px;
+  color: #A7967A; font-size: 12.5px; line-height: 1.35;
+}
+.hw-cand {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  min-width: 0; padding: 5px 3px 4px;
+  border: 1.5px solid var(--line); border-radius: 13px; background: #FFFDF7;
+  transition: background .14s, border-color .14s, transform .1s;
+}
+.hw-cand:hover { background: #FFF7E2; border-color: var(--line-strong); }
+.hw-cand:active { transform: translateY(1px); }
+.hw-cand.is-top { background: #FFF6D9; border-color: #E2C57A; box-shadow: 0 2px 0 rgba(190, 160, 96, .18); }
+.hw-cand b { font-size: 27px; line-height: 1.1; font-weight: 400; color: var(--ink); }
+.hw-cand-hun {
+  max-width: 100%; font-size: 10.5px; line-height: 1.15; color: #7C6D55;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.hw-cand-hun em { font-style: normal; font-weight: 700; color: var(--hanja-deep); }
+.hw-stage {
+  position: relative; height: 236px; overflow: hidden; touch-action: none;
+  border: 2px solid #EADDBF; border-radius: 16px;
+  background: #FFFCF4;
+}
+.hw-guide { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.hw-guide line { stroke: #EFE2C6; stroke-width: 1.2; stroke-dasharray: 5 5; vector-effect: non-scaling-stroke; }
+.hw-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+.hw-actions { display: flex; gap: 6px; margin-top: 10px; }
+.hw-btn {
+  flex: 1 1 0; height: 36px; padding: 0 8px;
+  border: 1.5px solid var(--line); border-radius: 12px;
+  background: #FFFDF7; color: var(--ink-2);
+  font-size: 13px; font-weight: 650; white-space: nowrap;
+}
+.hw-btn:hover { background: #FFF7E2; border-color: var(--line-strong); }
+.hw-btn-close { background: var(--brown); border-color: var(--brown); color: #FFF6E2; }
+.hw-btn-close:hover { background: #3E3220; border-color: #3E3220; }
 
 /* ==========================================================================
    Layout
@@ -282,15 +357,6 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 }
 .blk-sticker svg { width: 15px; height: 15px; stroke-width: 2.1; }
 .blk-sticker.sage { background: #E3EDD3; box-shadow: inset 0 0 0 1.5px #CCDDB4; color: #5E7C46; }
-.block-sub {
-  font-size: 13.5px; font-weight: 600; color: #8A7A5E;
-  background: #FFFDF7;
-  border: 1.5px solid var(--line);
-  border-radius: 999px;
-  padding: 2px 12px 3px;
-  white-space: nowrap;
-}
-
 .text-btn {
   border: 0; background: none; padding: 4px 2px;
   color: var(--ink-3); font-size: 13.5px; font-weight: 650;
@@ -1267,11 +1333,17 @@ body.help-open .app-head { z-index: 1; }
   .search-icon-chip { width: 30px; height: 30px; }
   .search-icon { width: 15px; height: 15px; }
   .search-input { height: 36px; font-size: 14.5px; }
-  .search-input::placeholder { font-size: 13.5px; }
+  .search-input::placeholder { font-size: 13px; }
+  .search-hw { width: 30px; height: 30px; font-size: 13.5px; border-radius: 10px; }
+  .search-clear { width: 27px; height: 27px; }
   .search-go { height: 34px; padding: 0 15px; font-size: 14px; border-radius: 12px; box-shadow: 0 2px 0 #E0B44C; }
-  .help-btn { width: 37px; height: 37px; font-size: 18px; }
+  .help-btn { width: 32px; height: 32px; font-size: 16px; }
   .settings-btn { width: 37px; height: 37px; border-radius: 12px; }
   .settings-btn svg { width: 16px; height: 16px; }
+  .hw-panel { padding: 12px 13px; border-radius: 20px; }
+  .hw-stage { height: 220px; }
+  .hw-cands { grid-template-rows: repeat(2, 52px); height: 109px; }
+  .hw-empty { height: 109px; }
 
   .page { padding: 14px 20px 18px; }
   .hero h2 { font-size: 24px; }
@@ -1293,8 +1365,8 @@ body.help-open .app-head { z-index: 1; }
   body { font-size: 15.5px; }
   .head-inner {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    grid-template-areas: "brand help settings" "menu menu menu" "search search search";
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "brand settings" "menu menu" "search search";
     align-items: center;
     gap: 6px 5px;
     padding: 8px 12px 9px;
@@ -1309,15 +1381,23 @@ body.help-open .app-head { z-index: 1; }
   .menu-item .dot { width: 5px; height: 5px; }
   .menu-item .star { font-size: 12px; }
   .menu-item .count { min-width: 17px; height: 17px; font-size: 10.5px; padding: 0 4px; }
-  .help-btn { grid-area: help; width: 33px; height: 33px; font-size: 16.5px; }
-  .settings-btn { grid-area: settings; width: 33px; height: 33px; border-radius: 11px; }
+  .help-btn { width: 32px; height: 32px; font-size: 16px; }
+  .settings-btn { grid-area: settings; margin-left: 0; width: 33px; height: 33px; border-radius: 11px; }
   .settings-btn svg { width: 15px; height: 15px; }
   .search-form { grid-area: search; max-width: none; min-width: 0; width: 100%; margin-left: 0; }
-  .search-box { height: 44px; gap: 6px; padding: 3px 5px 3px 5px; border-radius: 16px; }
+  .search-box { height: 44px; gap: 5px; padding: 3px 5px 3px 5px; border-radius: 16px; }
   .search-icon-chip { width: 30px; height: 30px; }
   .search-input { height: 36px; font-size: 15.5px; }
-  .search-input::placeholder { font-size: 14px; }
-  .search-go { height: 34px; padding: 0 16px; font-size: 14.5px; border-radius: 12px; }
+  .search-input::placeholder { font-size: 13.5px; }
+  .search-hw { width: 31px; height: 31px; font-size: 14px; border-radius: 10px; }
+  .search-clear { width: 27px; height: 27px; }
+  .search-go { height: 34px; padding: 0 14px; font-size: 14px; border-radius: 12px; }
+  .hw-panel { min-width: 0; top: calc(100% + 8px); padding: 11px 11px 11px; border-radius: 19px; }
+  .hw-stage { height: 210px; }
+  .hw-cands { grid-template-rows: repeat(2, 52px); gap: 5px; height: 109px; }
+  .hw-empty { height: 109px; }
+  .hw-cand b { font-size: 24px; }
+  .hw-btn { height: 34px; font-size: 12.5px; }
 
   .page { padding: 10px 12px 16px; }
   .hero { margin-bottom: 8px; }
@@ -1329,7 +1409,6 @@ body.help-open .app-head { z-index: 1; }
   .block-head h3 { font-size: 15.5px; gap: 6px; }
   .blk-sticker { width: 22px; height: 22px; border-radius: 7px; }
   .blk-sticker svg { width: 12px; height: 12px; }
-  .block-sub { font-size: 11.5px; padding: 1px 9px 2px; }
 
   .today-grid { grid-template-columns: 1fr; gap: 7px; }
   .tcard { padding: 8px 12px 8px; border-radius: 18px; padding-right: 12px; }

@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="글자상자">
 <link rel="manifest" href="./manifest.webmanifest">
-<link rel="icon" href="./icons/app-icon-192.png" sizes="192x192">
-<link rel="apple-touch-icon" href="./icons/app-icon-192.png">
+<link rel="icon" href="./icons/icon-192-v24.png" sizes="192x192">
+<link rel="apple-touch-icon" href="./icons/icon-192-v24.png">
 <link rel="stylesheet" href="./css/style.css">
 </head>
 <body>
@@ -39,16 +39,41 @@
           <svg class="search-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"></circle><path d="M16 16l4.5 4.5"></path></svg>
         </span>
         <input id="searchInput" class="search-input" type="search" name="q" enterkeyhint="search"
-               placeholder="낱말을 입력하세요 (예: 사과, apple, 山)" aria-label="낱말 검색"
+               placeholder="예: 사과, apple, 山" aria-label="낱말 검색"
                autocapitalize="off" autocorrect="off" spellcheck="false">
+        <button class="search-hw" id="hanjaPadBtn" type="button" aria-label="한자 손글씨로 찾기" title="✏️ 한자 손글씨로 찾기" aria-expanded="false" aria-controls="hanjaPad">✏️</button>
         <button class="search-clear" id="searchClear" type="button" aria-label="입력 지우기" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"></path></svg>
         </button>
         <button class="search-go" type="submit">찾기</button>
+        <button class="help-btn" id="helpBtn" type="button" aria-label="사용법과 출처 보기" title="사용법 · 출처">?</button>
+      </div>
+      <div class="hw-panel" id="hanjaPad" hidden>
+        <div class="hw-head">
+          <div class="hw-title"><span class="hw-title-icon" aria-hidden="true">✏️</span>한자 손글씨</div>
+          <button class="hw-x" id="hwCloseX" type="button" aria-label="한자 손글씨 닫기">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"></path></svg>
+          </button>
+        </div>
+        <div class="hw-cands" id="hwCands" aria-live="polite">
+          <span class="hw-empty">여기에 한자를 손가락이나 펜으로 그려 보세요</span>
+        </div>
+        <div class="hw-stage" id="hwStage">
+          <svg class="hw-guide" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+            <line x1="50" y1="0" x2="50" y2="100"></line>
+            <line x1="0" y1="50" x2="100" y2="50"></line>
+            <line x1="0" y1="0" x2="100" y2="100"></line>
+            <line x1="100" y1="0" x2="0" y2="100"></line>
+          </svg>
+          <canvas id="hwCanvas" aria-label="한자를 손가락이나 펜으로 그려 주세요"></canvas>
+        </div>
+        <div class="hw-actions">
+          <button class="hw-btn" id="hwUndo" type="button">한 획 지우기</button>
+          <button class="hw-btn" id="hwClearAll" type="button">전체 지우기</button>
+          <button class="hw-btn hw-btn-close" id="hwClose" type="button">닫기</button>
+        </div>
       </div>
     </form>
-
-    <button class="help-btn" id="helpBtn" type="button" aria-label="사용법과 출처 보기" title="사용법 · 출처">?</button>
 
     <button class="settings-btn" id="settingsBtn" type="button" aria-label="사전 설정" title="사전 설정">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.1"></circle><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"></path></svg>
@@ -68,7 +93,6 @@
     <section class="block" aria-labelledby="todayTitle">
       <div class="block-head">
         <h3 id="todayTitle"><span class="blk-sticker" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l2.1 5.9L20 11l-5.9 2.1L12 19l-2.1-5.9L4 11l5.9-2.1z"></path></svg></span>오늘의 추천 낱말</h3>
-        <span class="block-sub" id="todayDate"></span>
       </div>
       <div class="today-grid" id="todayGrid"></div>
     </section>
@@ -76,7 +100,6 @@
     <section class="block" aria-labelledby="dailyTitle">
       <div class="block-head">
         <h3 id="dailyTitle"><span class="blk-sticker sage" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 20V10"></path><path d="M12 12c0-4 3-6 7-6 0 4-3 6-7 6z"></path><path d="M12 15c0-3-2.4-4.6-5.6-4.6 0 3 2.4 4.6 5.6 4.6z"></path></svg></span>오늘의 사자성어 · 속담</h3>
-        <span class="block-sub" id="dailyDate"></span>
       </div>
       <div class="daily-grid" id="dailyGrid"></div>
       <div class="daily-detail" id="dailyDetail" hidden></div>
@@ -141,12 +164,12 @@
     <ul class="help-list">
       <li><span class="help-badge ko">국어</span><p>낱말을 그대로 입력해요. 발음·뜻·예문과 위키낱말사전 풀이, 비슷한 말·반대말을 함께 보여줘요.</p></li>
       <li><span class="help-badge en">영어</span><p><b>apple</b>처럼 영어로, 또는 <b>사과</b>처럼 한글로 입력해도 돼요. 🔊를 누르면 발음을 들려줘요.</p></li>
-      <li><span class="help-badge hanja">한자</span><p><span class="hanja">大</span>, <b>대</b>, <b>클 대</b>, <b>클</b> — 어떻게 입력해도 찾아져요. 글자의 <b>모양(상형)과 어원</b> 이야기도 함께 볼 수 있어요.</p></li>
+      <li><span class="help-badge hanja">한자</span><p><span class="hanja">大</span>, <b>대</b>, <b>클 대</b>, <b>뫼산</b>, <b>쉴휴</b> — 어떻게 입력해도 찾아져요. 검색창의 <b>✏️</b>를 누르면 <b>손글씨</b>로 그려서도 찾을 수 있어요. 글자의 <b>모양(상형)과 어원</b> 이야기도 함께 볼 수 있어요.</p></li>
       <li><span class="help-badge idiom">속담</span><p>사자성어와 속담은 뜻과 함께 <b>유래</b>, <b>이럴 때 써요</b>, 예문까지 보여줘요.</p></li>
     </ul>
     <div class="help-src">
       <h3>자료 출처</h3>
-      <p>영어 뜻풀이 Free Dictionary API · 어휘 선정 Oxford 3000/5000·NGSL(CC BY-SA 4.0) · 발음기호 ipa-dict(MIT) · 국어 뜻풀이 국립국어원 한국어기초사전(CC BY-SA 2.0 KR) · 표준국어대사전(국립국어원, 연결 시) · 위키낱말사전(CC BY-SA) · 한자 한국어문회 배정한자 · 부수·획수 Unicode Unihan</p>
+      <p>영어 뜻풀이 Free Dictionary API · 어휘 선정 Oxford 3000/5000·NGSL(CC BY-SA 4.0) · 발음기호 ipa-dict(MIT) · 국어 뜻풀이 국립국어원 한국어기초사전(CC BY-SA 2.0 KR) · 표준국어대사전(국립국어원, 연결 시) · 위키낱말사전(CC BY-SA) · 한자 한국어문회 배정한자 · 부수·획수 Unicode Unihan · 손글씨 획 MakeMeAHanzi(Arphic Public License)</p>
     </div>
     <p class="help-privacy">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v6c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V6l7-3z"></path><path d="M9 12l2 2 4-4"></path></svg>
@@ -212,6 +235,8 @@
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="./js/data-hanja.js"></script>
+<script src="./js/hanja-strokes.js"></script>
+<script src="./js/hanja-pad.js"></script>
 <script src="./js/data-en.js"></script>
 <script src="./js/data-ko.js"></script>
 <script src="./js/app.js"></script>

@@ -131,6 +131,23 @@
     });
   });
 
+  /* 한자의 훈·음 읽기 목록 — 기본 훈음 + 다른 훈음(alt) + 부수 이름에서 얻은 다른 훈
+     (예: 山은 ‘메 산’이자 부수 이름 ‘뫼산’이라 ‘뫼산’, ‘뫼’로도 찾을 수 있다) */
+  function buildHanjaReadings(h) {
+    var list = [[h.h, h.e]];
+    (h.alt || []).forEach(function (a) {
+      if (a && a[0] && a[1]) list.push([a[0], a[1]]);
+    });
+    if (h.rn && h.c === h.r && h.e && h.rn.length > h.e.length && h.rn.slice(-h.e.length) === h.e) {
+      var hun = h.rn.slice(0, h.rn.length - h.e.length);
+      if (hun && !list.some(function (p) { return p[0] === hun && p[1] === h.e; })) list.push([hun, h.e]);
+    }
+    return list;
+  }
+  var hanjaReadings = HANJA.map(buildHanjaReadings);
+  var hanjaReadingsByChar = Object.create(null);
+  HANJA.forEach(function (h, i) { hanjaReadingsByChar[h.c] = hanjaReadings[i]; });
+
   var GRADE_ORDER = ["8급", "7급Ⅱ", "7급", "6급Ⅱ", "6급", "5급Ⅱ", "5급", "4급Ⅱ", "4급", "3급Ⅱ", "3급"];
 
   /* ---------- DOM ---------- */
@@ -157,9 +174,7 @@
     bookSummary: $("#bookSummary"),
     startReview: $("#startReview"),
     todayGrid: $("#todayGrid"),
-    todayDate: $("#todayDate"),
     dailyGrid: $("#dailyGrid"),
-    dailyDate: $("#dailyDate"),
     dailyDetail: $("#dailyDetail"),
     recentBlock: $("#recentBlock"),
     recentChips: $("#recentChips"),
@@ -383,16 +398,24 @@
     HANJA.forEach(function (h) {
       if (h.e === q.trim() || (h.alt && h.alt.some(function (a) { return a[1] === q.trim(); }))) push(h);
     });
-    // 2) 훈/훈음으로 찾기 (클, 클대, 클 대 / 큰, 큰대)
+    // 2) 훈/훈음으로 찾기 (클, 클대, 클 대 / 큰, 큰대 / 뫼산, 쉴휴, 나무목)
     if (out.length < 1) {
-      HANJA.forEach(function (h) {
-        if (squash(h.h) === key || squash(h.h + h.e) === key) push(h);
-        else if (h.alt && h.alt.some(function (a) { return squash(a[0]) === key || squash(a[0] + a[1]) === key; })) push(h);
-      });
+      for (i = 0; i < HANJA.length; i++) {
+        var rd = hanjaReadings[i];
+        for (var r = 0; r < rd.length; r++) {
+          if (squash(rd[r][0]) === key || squash(rd[r][0] + rd[r][1]) === key) { push(HANJA[i]); break; }
+        }
+      }
     }
-    // 3) 훈이 검색어로 시작 (클 → 큰, 클)
+    // 3) 훈이 검색어로 시작 (클 → 큰, 클 / 뫼 → 뫼산·메산)
     if (out.length < 2) {
-      HANJA.forEach(function (h) { if (squash(h.h).indexOf(key) === 0) push(h); });
+      for (i = 0; i < HANJA.length; i++) {
+        var rd3 = hanjaReadings[i];
+        for (var r3 = 0; r3 < rd3.length; r3++) {
+          var hunS = squash(rd3[r3][0]);
+          if (hunS.indexOf(key) === 0 || squash(rd3[r3][0] + rd3[r3][1]).indexOf(key) === 0) { push(HANJA[i]); break; }
+        }
+      }
     }
     // 4) 이 글자가 들어간 낱말로 찾기 (대학교 → 大·學·校)
     if (!out.length && hanjaByWord[key]) {
@@ -407,7 +430,11 @@
     if (/^[가-힣\s]+$/.test(q)) {
       var byEum = list.every(function (h) { return h.e === q.trim(); });
       if (byEum) return "음(소리) ‘" + q.trim() + "’인 한자";
-      var byHun = list.some(function (h) { return squash(h.h) === squash(q) || squash(h.h + h.e) === squash(q); });
+      var qk = squash(q);
+      var byHun = list.some(function (h) {
+        var rd = hanjaReadingsByChar[h.c] || [[h.h, h.e]];
+        return rd.some(function (p) { return squash(p[0]) === qk || squash(p[0] + p[1]) === qk; });
+      });
       if (byHun) return "훈(뜻)으로 찾은 한자";
       return "‘" + q.trim() + "’이 들어간 낱말의 한자";
     }
@@ -1807,8 +1834,6 @@
     return list[(hashSeed() * 7 + offset * 13) % list.length];
   }
 
-  var WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
-
   function hashStr(s) {
     var h = 0;
     for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
@@ -1849,7 +1874,6 @@
     var proverb = pickDaily(PROVERBS, 2);
     var cards = dailyCardMarkup(idiom) + dailyCardMarkup(proverb);
     el.dailyGrid.innerHTML = cards || '<div class="empty">오늘의 사자성어를 준비하고 있어요.</div>';
-    if (el.dailyDate) el.dailyDate.textContent = el.todayDate ? el.todayDate.textContent : "";
     closeDaily();
   }
 
@@ -1881,9 +1905,6 @@
   }
 
   function renderHome() {
-    var d = new Date();
-    el.todayDate.textContent = (d.getMonth() + 1) + "월 " + d.getDate() + "일 " + WEEKDAYS[d.getDay()] + "요일";
-
     var ko = pick(KO_WORDS.filter(function (e) { return e.kind !== "idiom" && e.kind !== "proverb"; }), 1) || pick(KO_WORDS, 1);
     var en = pick(EN_WORDS, 2);
     /* 오늘의 한자는 어원 데이터가 있는 글자에서 고른다 */
@@ -2456,6 +2477,20 @@
     if (e.key === "Enter") { e.preventDefault(); runStdictTest(); }
   });
   $$("[data-close-settings]").forEach(function (n) { n.addEventListener("click", closeSettings); });
+
+  /* ---------- 한자 손글씨 패드 (✏️ 버튼) ---------- */
+  if (window.HanjaPad) {
+    window.HanjaPad.init({
+      onPick: function (ch) {
+        clearTimeout(debounceTimer);
+        if (state.tab === "book") setTab("all");
+        el.input.value = ch;
+        el.clear.hidden = false;
+        runSearch(ch);
+        el.input.blur();
+      }
+    });
+  }
 
   document.addEventListener("keydown", function (e) {
     var settingsOpen = el.settingsModal && !el.settingsModal.hidden;
