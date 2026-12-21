@@ -12,7 +12,8 @@
 /* v25 — 🔄 2026-12-21 — 검색창 안 버튼 순서 조정: 입력 → ×(지우기) → ✏️(손글씨) → 찾기 → ? */
 /* v26 — 🦶 2026-12-21 — 한자 '前'(앞 전) 어원 그림을 발(止)이 배(舟) 위를 앞으로 나아가는 모습 + 칼(刀)로 직관적으로 수정 */
 /* v27 — 🔝 2026-12-21 — 홈 화면 '최근 찾은 낱말' 블록을 '오늘의 추천 낱말' 위로 올려 최근 검색어가 맨 위에 보이도록 조정 */
-const CACHE = 'luka-dict-v27';
+/* v28 — ✍️ 2026-12-22 — 한자 글꼴을 3안 붓글씨 / 서예체(조선궁서체 ChosunGs)로 적용 — 1,817자 전체와 어원·사자성어 한자까지 서예체로 표시, 서예체에 없는 83자(1,817자 중 7자·부수 조각·사자성어 일부)는 Noto Serif CJK KR 부분집합으로 대체. 기존 500자 DictHanja 제거 */
+const CACHE = 'luka-dict-v28';
 const ASSETS = [
   './',
   './index.html',
@@ -29,7 +30,8 @@ const ASSETS = [
   './fonts/busanL.woff2',
   './fonts/busanM.woff2',
   './fonts/busanB.woff2',
-  './fonts/DictHanja.woff2',
+  './fonts/ChosunGs.woff2',
+  './fonts/DictHanjaFallback.woff2',
   './manifest.webmanifest'
 ];
 

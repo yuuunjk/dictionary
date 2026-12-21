@@ -23,9 +23,18 @@
   font-style: normal;
   font-display: swap;
 }
+/* 한자 글꼴 — 3안 붓글씨 / 서예체(조선궁서체 원본 무수정) */
 @font-face {
-  font-family: "DictHanja";
-  src: url("../fonts/DictHanja.woff2") format("woff2");
+  font-family: "DictChosunGs";
+  src: url("../fonts/ChosunGs.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+/* 조선궁서체에 없는 글자(1,817자 중 7자 · 어원 조각 부수 · 사자성어 일부)만 담은 Noto Serif CJK KR 부분집합 */
+@font-face {
+  font-family: "DictHanjaFallback";
+  src: url("../fonts/DictHanjaFallback.woff2") format("woff2");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
@@ -57,7 +66,7 @@
   --proverb-soft: #DCF0E8;
   --shadow-card: 0 2px 0 rgba(180, 150, 90, .09), 0 10px 24px rgba(120, 98, 50, .07);
   --shadow-sm: 0 2px 0 rgba(180, 150, 90, .08), 0 4px 12px rgba(120, 98, 50, .06);
-  --hanja-font: "DictHanja", "Noto Serif CJK KR", "Noto Serif KR", serif;
+  --hanja-font: "DictChosunGs", "DictHanjaFallback", "Noto Serif CJK KR", "Noto Serif KR", serif;
 }
 
 * { box-sizing: border-box; }
