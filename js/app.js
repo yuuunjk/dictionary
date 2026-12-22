@@ -212,6 +212,13 @@
     liveEnState: "idle",
     liveStdictState: "idle",
     wantStdict: false,
+    /* 🇺🇸 한 → 영: 한국어 검색어를 영어로 (내장 역검색 + 실시간 번역 + 영어사전) */
+    ko2en: null,
+    ko2enState: "idle",
+    ko2enLive: null,
+    ko2enLiveState: "idle",
+    ko2enOffline: false,
+    wantKo2en: false,
     seq: 0,
     view: "home",
     dailyOpen: ""
@@ -219,6 +226,7 @@
 
   var liveCache = Object.create(null);
   var stdictCache = Object.create(null);
+  var ko2enCache = Object.create(null);
 
   /* ---------- 보던 화면 기억 ---------- */
   function saveView() {
@@ -335,22 +343,43 @@
         if (e.w.toLowerCase().indexOf(lq) === 0) out.push(e);
       });
     }
-
-    // 한글 → 영어 (역방향)
-    if (isHangulQuery(q)) {
-      var key = squash(q);
-      var rev = [];
-      Object.keys(enByKo).forEach(function (k) {
-        if (squash(k) === key) rev = rev.concat(enByKo[k]);
-      });
-      if (!rev.length && key.length >= 2) {
-        Object.keys(enByKo).forEach(function (k) {
-          if (squash(k).indexOf(key) === 0) rev = rev.concat(enByKo[k]);
-        });
-      }
-      rev.forEach(function (e) { if (out.indexOf(e) === -1) out.push(e); });
-    }
     return out.slice(0, 8);
+  }
+
+  /* ---------- 검색: 한 → 영 (내장 영단어 역검색) ----------
+     한국어 뜻에 검색어가 들어 있는 내장 영단어를 찾는다.
+     정확 일치가 있으면 정확 일치만 쓰고, 없을 때만 부분 일치(앞부분 → 포함 순)를 보조로 쓴다.
+     돌려주는 값: { exact: [정확 일치], items: [정확 일치 또는 부분 일치] } */
+  function searchEnglishReverse(q) {
+    var key = squash(q);
+    if (!key) return { exact: [], items: [] };
+    var exact = [], prefix = [], contains = [];
+    var seenExact = Object.create(null), seenPrefix = Object.create(null), seenContain = Object.create(null);
+    Object.keys(enByKo).forEach(function (k) {
+      var sk = squash(k);
+      var isExact = sk === key;
+      var isPrefix = !isExact && key.length >= 2 && sk.indexOf(key) === 0;
+      var isContain = !isExact && !isPrefix && key.length >= 2 && sk.indexOf(key) > 0;
+      if (!isExact && !isPrefix && !isContain) return;
+      enByKo[k].forEach(function (e) {
+        var id = e.w.toLowerCase();
+        if (isExact) {
+          if (!seenExact[id]) { seenExact[id] = true; exact.push(e); }
+        } else if (isPrefix) {
+          if (!seenPrefix[id]) { seenPrefix[id] = true; prefix.push(e); }
+        } else if (!seenContain[id]) {
+          seenContain[id] = true; contains.push(e);
+        }
+      });
+    });
+    if (exact.length) return { exact: exact.slice(0, 4), items: exact.slice(0, 4) };
+    var out = [];
+    prefix.concat(contains).forEach(function (e) {
+      if (out.length >= 4) return;
+      if (seenExact[e.w.toLowerCase()]) return;
+      if (out.indexOf(e) === -1) out.push(e);
+    });
+    return { exact: [], items: out };
   }
 
   /* ---------- 검색: 국어 ---------- */
@@ -590,6 +619,150 @@
         return parsed;
       }).catch(function () { return null; });
     });
+  }
+
+  /* ---------- 실시간: 한 → 영 (MyMemory 번역) ---------- */
+  /* 한국어 낱말 하나를 영어로 옮긴 후보를 찾는다.
+     - 내장 영단어에 있는 낱말과 Wikipedia 번역을 우선한다.
+     - 너무 긴 문장·한글이 섞인 번역·검색어와 다른 문장에서 온 번역은 버린다.
+     - 실패해도 조용히 빈 목록을 돌려 내장 역검색 결과만 보여 준다. */
+  function cleanEnglishText(raw) {
+    var t = String(raw == null ? "" : raw).replace(/\s+/g, " ").trim();
+    t = t.replace(/^[\s"'“”‘’(\[]+/, "").replace(/[\s"'“”‘’)\]!?.,;:]+$/, "");
+    if (!t || t.length > 28) return "";
+    if (/[가-힣\u3400-\u9fff]/.test(t)) return "";
+    if (!/^[A-Za-z][A-Za-z'’\- ]*$/.test(t)) return "";
+    return t;
+  }
+
+  /* 복수형·3인칭형(books, apples, kitties, knives)이면 내장 사전의 기본형을 찾는다 */
+  function findSingularEntry(low) {
+    if (!low || low.length < 4 || low.indexOf(" ") !== -1) return null;
+    var tries = [];
+    if (/ies$/.test(low)) tries.push(low.slice(0, -3) + "y");
+    if (/ves$/.test(low)) { tries.push(low.slice(0, -3) + "f"); tries.push(low.slice(0, -3) + "fe"); }
+    if (/(?:s|x|z|ch|sh)es$/.test(low)) tries.push(low.slice(0, -2));
+    if (/s$/.test(low) && !/ss$/.test(low)) tries.push(low.slice(0, -1));
+    for (var i = 0; i < tries.length; i++) {
+      if (enByWord[tries[i]]) return enByWord[tries[i]];
+    }
+    return null;
+  }
+
+  function parseMyMemory(q, data) {
+    if (!data || Number(data.responseStatus) !== 200) return [];
+    var qk = squash(q);
+    var list = [];
+    var indexByKey = Object.create(null);
+
+    function add(raw, info) {
+      info = info || {};
+      var t = cleanEnglishText(raw);
+      if (!t) return;
+      if (info.seg && squash(info.seg) !== qk) return;   // 다른 문장에서 온 번역은 버림
+      var words = t.split(" ");
+      if (words.length > 3) return;
+      var low = t.toLowerCase();
+      if (low === qk) return;
+      var known = enByWord[low] || null;
+      var baseEntry = (!known && words.length === 1) ? findSingularEntry(low) : null;
+      var entry = known || baseEntry || null;
+      var display = entry ? entry.w : low;
+      var single = words.length === 1;
+      var score = 0;
+      if (known) score += 25;
+      else if (baseEntry) score += 12;
+      if (info.main) score += 30;
+      if (info.by === "Wikipedia") score += 14;
+      if (single) score += 10;
+      else if (!entry) score -= 8;
+      if (info.by && /public web|user/i.test(String(info.by))) score -= 30;
+      score += Math.min(20, (Number(info.quality) || 0) / 5);
+      var cand = {
+        w: display, entry: entry, src: "live", score: score,
+        by: info.by || "", quality: Number(info.quality) || 0, main: !!info.main
+      };
+      var key = display.toLowerCase();
+      if (indexByKey[key] === undefined) {
+        indexByKey[key] = list.length;
+        list.push(cand);
+      } else if (list[indexByKey[key]].score < score) {
+        list[indexByKey[key]] = cand;
+      }
+    }
+
+    var rd = data.responseData || {};
+    add(rd.translatedText, { main: true, quality: 100, match: rd.match });
+    (data.matches || []).forEach(function (m) {
+      add(m.translation, { quality: m.quality, seg: m.segment, by: m["created-by"], match: m.match });
+    });
+    list.sort(function (a, b) { return b.score - a.score; });
+    return list;
+  }
+
+  function fetchKoToEnRaw(q) {
+    var key = squash(q);
+    if (ko2enCache[key]) return Promise.resolve({ ok: true, list: ko2enCache[key] });
+    var url = "https://api.mymemory.translated.net/get?q=" + encodeURIComponent(q) + "&langpair=ko|en";
+    return fetchWithTimeout(url, 8000).then(function (res) {
+      if (!res.ok) throw new Error("http " + res.status);
+      return res.json();
+    }).then(function (data) {
+      if (!data || Number(data.responseStatus) !== 200) throw new Error("status");
+      var list = parseMyMemory(q, data);
+      ko2enCache[key] = list;
+      return { ok: true, list: list };
+    }).catch(function () {
+      return { ok: false, list: [] };
+    });
+  }
+
+  /* 내장 역검색 결과와 실시간 번역 후보를 합친다.
+     - 내장에 정확히 맞는 영단어가 있으면 내장 정확 일치만 쓴다. 실시간 번역의 첫 후보가 그중 하나면 맨 앞으로 옮긴다(예: 하늘 → sky).
+     - 내장 정확 일치가 없으면 내장 부분 일치와 실시간 후보를 점수순으로 섞는다.
+     - 실시간 보조 후보는 Wikipedia 번역·첫 후보·내장에 있는 낱말(점수 높음)만 더한다. */
+  function buildKo2EnCandidates(builtinList, hasExact, liveList) {
+    var out = [];
+    var seen = Object.create(null);
+    function add(word, entry, src, score) {
+      var key = String(word || "").toLowerCase();
+      if (!key || seen[key] !== undefined) return;
+      seen[key] = out.length;
+      out.push({ w: word, entry: entry || null, src: src, score: score || 0 });
+    }
+    if (hasExact) {
+      (builtinList || []).forEach(function (e, i) { add(e.w, e, "builtin", 200 - i); });
+      var top = (liveList || [])[0];
+      if (top) {
+        var topKey = String(top.w || "").toLowerCase();
+        if (seen[topKey] > 0) {
+          var pick = out.splice(seen[topKey], 1)[0];
+          out.unshift(pick);
+        }
+      }
+      return out.slice(0, 4);
+    }
+    var merged = [];
+    var index = Object.create(null);
+    (builtinList || []).forEach(function (e, i) {
+      var key = e.w.toLowerCase();
+      if (index[key] !== undefined) return;
+      index[key] = merged.length;
+      merged.push({ w: e.w, entry: e, src: "builtin", score: 90 - i });
+    });
+    (liveList || []).forEach(function (c) {
+      var key = String(c.w || "").toLowerCase();
+      if (!key || index[key] !== undefined) return;
+      var entry = c.entry || enByWord[key] || null;
+      if (merged.length > 0) {
+        var accept = c.by === "Wikipedia" || c.main || (entry && c.score >= 55);
+        if (!accept) return;
+      }
+      index[key] = merged.length;
+      merged.push({ w: c.w, entry: entry, src: "live", score: c.score });
+    });
+    merged.sort(function (a, b) { return b.score - a.score; });
+    return merged.slice(0, 4);
   }
 
   /* ---------- 실시간: 국어 위키낱말사전 ---------- */
@@ -1252,6 +1425,157 @@
     return html;
   }
 
+  /* ---------- 렌더: 한 → 영 카드 (🇺🇸 영어로) ---------- */
+  function renderKo2EnCard(q, cand, alts) {
+    var word = cand.w;
+    var entry = cand.entry || null;
+    var live = (state.ko2enLive && state.ko2enLive.word &&
+      state.ko2enLive.word.toLowerCase() === word.toLowerCase()) ? state.ko2enLive : null;
+    var liveDefs = live && live.defs ? live.defs : [];
+    var liveEx = live && live.examples ? live.examples : [];
+    var liveSyn = live && live.syn ? live.syn : [];
+    var liveAnt = live && live.ant ? live.ant : [];
+
+    // 영영 뜻: 내장 → 실시간 순, 중복은 빼고 이 카드에서는 3개까지
+    var defs = [];
+    var seenDef = Object.create(null);
+    (entry && entry.defs ? entry.defs : []).forEach(function (d) {
+      var k = defKey(d);
+      if (!k || seenDef[k] || defs.length >= 3) return;
+      seenDef[k] = true;
+      defs.push({ pos: "", text: d });
+    });
+    liveDefs.forEach(function (d) {
+      if (defs.length >= 3) return;
+      var k = defKey(d.text);
+      if (!k || seenDef[k]) return;
+      seenDef[k] = true;
+      defs.push({ pos: d.pos || "", text: d.text });
+    });
+
+    // 한국어 뜻: 내장 뜻이 있으면 품사별로, 없으면 찾아본 한국어 낱말(q)을 그대로
+    var senses = [];
+    if (entry && entry.senses && entry.senses.length) {
+      entry.senses.forEach(function (s) {
+        if (s.means && s.means.length) senses.push(s);
+      });
+    }
+    if (!senses.length) {
+      var lpos = "";
+      for (var i = 0; i < liveDefs.length; i++) {
+        if (liveDefs[i].pos) { lpos = EN_POS_KO[liveDefs[i].pos] || liveDefs[i].pos; break; }
+      }
+      senses.push({ pos: lpos, means: [q] });
+    }
+    var subMeans = senses.map(function (s) {
+      return (s.pos ? s.pos + " " : "") + (s.means || []).slice(0, 3).join(", ");
+    }).filter(Boolean);
+    var savedSub = subMeans.join(" / ") || firstSentence(defs.length ? defs[0].text : "", 48) || q;
+
+    var phonetic = (entry && entry.ph) || (live && live.phonetic) || "";
+    var audio = (live && live.audio) || "";
+
+    var html = '<article class="entry k2e-card">';
+    html += '<div class="entry-top"><div class="entry-title-wrap">';
+    html += '<div class="k2e-wordline">';
+    html += '<span class="k2e-ko">' + escapeHtml(q) + '</span>';
+    html += '<span class="k2e-arrow" aria-hidden="true">→</span>';
+    html += '<button class="entry-word en-word k2e-word" type="button" data-search="' + escapeHtml(word) +
+      '" aria-label="' + escapeHtml(word) + ' 영어 사전에서 자세히 보기">' + escapeHtml(word) + '</button>';
+    html += '</div>';
+    if (phonetic || live || state.ko2enLiveState === "loading") {
+      html += '<div class="phonetic">';
+      if (phonetic) html += '<span class="phonetic-text">' + escapeHtml(phonetic) + '</span>';
+      html += speakPillBtn(word, "en", audio);
+      html += '</div>';
+    }
+    html += '</div>';
+    html += starButton("en", word.toLowerCase(), word, savedSub, word);
+    html += '</div>';
+
+    html += '<div class="field"><div class="field-label">한국어 뜻</div><div class="field-body ko-meanings">';
+    senses.forEach(function (s) {
+      html += '<div class="sense' + (s.pos ? "" : " no-pos") + '">' +
+        (s.pos ? '<span class="sense-pos">' + escapeHtml(s.pos) + '</span>' : '') +
+        '<span class="sense-means">' + (s.means || []).map(escapeHtml).join('<span class="sense-sep">·</span>') + '</span>' +
+        '</div>';
+    });
+    html += '</div></div>';
+
+    if (defs.length) {
+      html += '<div class="field"><div class="field-label">영영 뜻 <span class="ko-only">English definition</span></div><ul class="def-list">';
+      var prevPos = "";
+      defs.forEach(function (d, idx) {
+        var badge = "";
+        if (d.pos && d.pos !== prevPos) badge = '<span class="def-pos">' + escapeHtml(EN_POS_KO[d.pos] ? EN_POS_KO[d.pos] + " · " + d.pos : d.pos) + '</span>';
+        if (d.pos) prevPos = d.pos;
+        html += '<li><span class="num">' + (idx + 1) + '</span><span>' + badge + escapeHtml(d.text) + '</span></li>';
+      });
+      html += '</ul></div>';
+    } else if (state.ko2enLiveState === "loading") {
+      html += '<div class="field"><div class="field-label">영영 뜻 <span class="ko-only">English definition</span></div>' +
+        '<div class="skel" style="height:13px;width:88%;margin-bottom:8px"></div>' +
+        '<div class="skel" style="height:13px;width:64%"></div></div>';
+    } else if (state.ko2enLiveState === "failed" && !entry) {
+      html += '<div class="live-status" style="margin-top:10px"><span>영어사전에 연결하지 못해 영어 낱말만 보여 주고 있어요.</span></div>';
+    }
+
+    html += chipsField(liveSyn.slice(0, 6), liveAnt.slice(0, 4));
+
+    var examples = [];
+    var seenEx = Object.create(null);
+    function addExample(en, ko) {
+      var k = exampleKey(en);
+      if (!k || seenEx[k] || examples.length >= 2) return;
+      seenEx[k] = true;
+      examples.push({ en: en, ko: ko || "" });
+    }
+    (entry && entry.ex ? entry.ex : []).forEach(function (pair) { addExample(pair[0], pair[1] || ""); });
+    /* 내장 예문이 없을 때만 실시간 예문을 1개 보여 준다 (영어사전의 긴 예문까지 늘어놓지 않도록) */
+    if (!examples.length) liveEx.slice(0, 1).forEach(function (ex) { addExample(ex.en, ex.ko || ""); });
+    if (examples.length) {
+      html += '<div class="field"><div class="field-label">예문 <span class="ko-only">Examples</span></div><div class="examples">';
+      examples.forEach(function (ex) {
+        html += '<div class="example"><div class="ex-en">' + escapeHtml(ex.en) + '</div>' +
+          (ex.ko ? '<div class="ex-ko">' + escapeHtml(ex.ko) + '</div>' : '') + '</div>';
+      });
+      html += '</div></div>';
+    }
+
+    if (alts && alts.length) {
+      html += '<div class="field k2e-alts"><div class="field-label">다른 영어 표현 <span class="ko-only">눌러서 바로 찾기</span></div><div class="tag-row">';
+      alts.forEach(function (c) {
+        html += '<button class="tag k2e-alt" type="button" data-search="' + escapeHtml(c.w) + '">' + escapeHtml(c.w) + '</button>';
+      });
+      html += '</div></div>';
+    }
+
+    html += '<div class="k2e-foot"><button class="k2e-more" type="button" data-search="' + escapeHtml(word) +
+      '">영어 사전에서 ‘' + escapeHtml(word) + '’ 더 보기 →</button></div>';
+    html += '</article>';
+    return html;
+  }
+
+  function renderKo2EnSection(q) {
+    var k = state.ko2en;
+    var cands = (k && k.cands) || [];
+    var loading = state.ko2enState === "loading";
+    var inner = "";
+    if (cands.length) {
+      inner = renderKo2EnCard(q, cands[0], cands.slice(1));
+      if (state.ko2enOffline) {
+        inner += '<div class="live-status" style="padding-left:4px">실시간 한영 조회에 연결하지 못해 내장 사전에서 찾은 영어 낱말만 보여 주고 있어요.</div>';
+      }
+    } else if (loading) {
+      inner = '<div class="section-loading"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>';
+    } else {
+      inner = '<div class="empty">‘' + escapeHtml(q) + '’을(를) 영어로 찾지 못했어요.<br>' +
+        (state.ko2enOffline ? '인터넷에 연결되면 다시 찾아볼 수 있어요.' : '다른 낱말로 찾아보세요.') + '</div>';
+    }
+    var count = cands.length || (loading ? "…" : 0);
+    return sectionWrap("ko2en", "🇺🇸 영어로", count, "‘" + q + "’의 영어 표현", inner);
+  }
+
   /* ---------- 렌더: 사자성어 · 속담 카드 ---------- */
   function hanjaCells(h) {
     var out = "";
@@ -1650,9 +1974,12 @@
     state.query = q;
     /* 탭과 상관없이 입력 문자열에 맞는 언어 사전으로 자동 전환한다.
        예) 국어 탭에서 fun → 영어 탭, 영어 탭에서 사과·休 → 국어·한자 탭.
-       홈(전체, all)은 그대로 전체 결과를 보여 준다. */
+       홈(전체, all)은 그대로 전체 결과를 보여 준다.
+       영어 탭에서 한국어 낱말을 찾을 때는 탭을 옮기지 않고 그 자리에서 ‘🇺🇸 영어로’ 결과를 보여 준다. */
     var lang = detectLang(q);
-    if (lang && state.tab !== "all" && state.tab !== lang) setTab(lang);
+    if (lang && state.tab !== "all" && state.tab !== lang) {
+      if (!(state.tab === "en" && lang === "ko")) setTab(lang);
+    }
     state.liveKo = null;
     state.liveEn = null;
     state.liveStdict = null;
@@ -1660,6 +1987,12 @@
     state.liveEnState = "idle";
     state.liveStdictState = "idle";
     state.wantStdict = false;
+    state.ko2en = null;
+    state.ko2enState = "idle";
+    state.ko2enLive = null;
+    state.ko2enLiveState = "idle";
+    state.ko2enOffline = false;
+    state.wantKo2en = false;
     state.view = "result";
 
     if (opts.remember !== false) addRecent(q);
@@ -1676,6 +2009,20 @@
     var koResults = tab === "all" || tab === "ko" ? searchKorean(q) : [];
     var enResults = tab === "all" || tab === "en" ? searchEnglish(q) : [];
     var hanjaResults = tab === "all" || tab === "hanja" || (tab === "ko" && lang === "ko") ? searchHanja(q) : [];
+
+    /* 🇺🇸 한 → 영: 한국어 낱말을 찾으면 내장 영단어 역검색을 먼저 보여 주고, 실시간 번역 후보를 보탠다. */
+    var isHangulQ = isHangulQuery(q) && q.length <= 16;
+    var wantKo2en = isHangulQ && (tab === "all" || tab === "ko" || tab === "en");
+    var ko2enRev = wantKo2en ? searchEnglishReverse(q) : { exact: [], items: [] };
+    var ko2enBuiltin = ko2enRev.items;
+    state.wantKo2en = wantKo2en;
+    if (wantKo2en) {
+      state.ko2en = {
+        q: q,
+        cands: ko2enBuiltin.map(function (e) { return { w: e.w, entry: e, src: "builtin", score: 0 }; })
+      };
+      state.ko2enState = "loading";
+    }
 
     /* 사자성어·속담만 결과로 나오는 낱말이면 위키낱말사전을 찾지 않는다.
        낱말(사랑·좋다…)을 찾았는데 속담이 함께 보일 뿐인 경우에는 실시간 보강을 받는다. */
@@ -1721,6 +2068,26 @@
         renderResults({ ko: koResults, en: enResults, hanja: hanjaResults, q: q });
       });
     }
+
+    if (wantKo2en) {
+      fetchKoToEnRaw(q).then(function (res) {
+        if (seq !== state.seq) return;
+        var cands = buildKo2EnCandidates(ko2enBuiltin, ko2enRev.exact.length > 0, res.list || []);
+        state.ko2en = { q: q, cands: cands };
+        state.ko2enOffline = !res.ok;
+        state.ko2enState = cands.length ? "done" : "failed";
+        if (cands.length) state.ko2enLiveState = "loading";
+        renderResults({ ko: koResults, en: enResults, hanja: hanjaResults, q: q });
+        if (cands.length) {
+          fetchEnglishLive(cands[0].w).then(function (live) {
+            if (seq !== state.seq) return;
+            state.ko2enLive = live;
+            state.ko2enLiveState = live ? "done" : "failed";
+            renderResults({ ko: koResults, en: enResults, hanja: hanjaResults, q: q });
+          });
+        }
+      });
+    }
   }
 
   function renderResults(data) {
@@ -1728,7 +2095,12 @@
     var ko = data.ko, en = data.en, hanja = data.hanja;
     var liveEn = state.liveEn;
     var liveKo = state.liveKo;
-    var total = ko.length + en.length + hanja.length + (liveEn && !en.some(function (e) { return e.w.toLowerCase() === liveEn.word.toLowerCase(); }) ? 1 : 0);
+    var k2eCands = (state.ko2en && state.ko2en.cands) ? state.ko2en.cands : [];
+    var k2eCount = k2eCands.length;
+    var k2eLoading = state.ko2enState === "loading";
+    /* 🇺🇸 영어로 섹션: 홈(전체)·국어 탭은 결과가 있을 때(또는 불러오는 중)만, 영어 탭은 항상 보여 준다. */
+    var showKo2En = state.wantKo2en && (state.tab === "en" || k2eCount > 0 || k2eLoading);
+    var total = ko.length + en.length + hanja.length + k2eCount + (liveEn && !en.some(function (e) { return e.w.toLowerCase() === liveEn.word.toLowerCase(); }) ? 1 : 0);
 
     var koHasStdict = !!(state.liveStdict && state.liveStdict.items && state.liveStdict.items.length);
     var summary = [];
@@ -1737,13 +2109,14 @@
     var enLiveExtra = (liveEn && !en.some(function (e) { return e.w.toLowerCase() === liveEn.word.toLowerCase(); })) ? 1 : 0;
     if (en.length || enLiveExtra || (state.liveEnState === "loading" && (state.tab === "all" || state.tab === "en"))) summary.push("영어 " + (en.length + enLiveExtra || "…"));
     if (hanja.length) summary.push("한자 " + hanja.length);
+    if (showKo2En) summary.push("영어로 " + (k2eCount || (k2eLoading ? "…" : 0)));
     el.resultSummary.innerHTML = summary.length ? summary.map(escapeHtml).join(" · ") : "찾은 낱말이 없어요";
 
     var html = "";
 
     var showKo = state.tab === "ko" ||
       (state.tab === "all" && (ko.length > 0 || (state.wantKo && (state.liveKoState !== "failed" || koHasStdict))));
-    var showEn = state.tab === "en" ||
+    var showEn = (state.tab === "en" && !state.wantKo2en) ||
       (state.tab === "all" && (en.length > 0 || state.wantEn || state.liveEn));
 
     /* 국어 */
@@ -1811,7 +2184,12 @@
       html += sectionWrap("hanja", "한자", hanja.length, hanjaMatchNote(q, hanja), hInner);
     }
 
-    if (!total && !ko.length && !en.length && !hanja.length && !liveEn && state.liveEnState !== "loading" && state.liveKoState !== "loading" && state.liveStdictState !== "loading" && !koHasStdict) {
+    /* 🇺🇸 영어로 (한 → 영) */
+    if (showKo2En) {
+      html += renderKo2EnSection(q);
+    }
+
+    if (!total && !ko.length && !en.length && !hanja.length && !liveEn && !state.wantKo2en && state.liveEnState !== "loading" && state.liveKoState !== "loading" && state.liveStdictState !== "loading" && state.ko2enState !== "loading" && !koHasStdict) {
       html = '<div class="no-result"><div class="nr-emoji">🔎</div><h3>‘' + escapeHtml(q) + "’을(를) 찾지 못했어요</h3>" +
         "<p>낱말의 철자를 확인하거나, 다른 낱말로 찾아보세요.</p>" +
         '<div class="sugg">' + ["사과", "apple", "大", "학교", "사랑"].map(function (s) {
